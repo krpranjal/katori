@@ -476,12 +476,12 @@ body.dark .btn.ghost{background:transparent}
       </select>
       <p class="note">Auto Council: easy meals are logged by Flash alone in seconds; complex meals (many items / low confidence) are automatically re-checked by flagship Carbon before you save. Costs assume ~4 meal photos/day and stay well under $10/month either way.</p>
       <button class="btn" onclick="saveApi()">Save key</button>
-      <button class="btn ghost" onclick="testApiKey()">Test key connection</button>
+      <button class="btn ghost" onclick="testAllProviders()">Test all providers</button>
       <p class="note" id="keyTestStatus"></p>
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.3.2 · Multi-Provider AI (NVIDIA + OpenRouter + Gemini)</p>
+      <p class="note">Katori v3.3.3 · Native Provider Calls (no CORS)</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1335,6 +1335,27 @@ const PROVIDERS=[
  {id:"openrouter",name:"OpenRouter Gemma 4",url:"https://openrouter.ai/api/v1/chat/completions",
   model:"google/gemma-4-31b-it:free",key:()=>S.openrouterKey}
 ];
+
+/* Native HTTP bridge: Android app calls providers directly (no browser CORS) */
+const _nativeHttpCallbacks={};
+window.onNativeHttp=function(id,status,body){
+  const cb=_nativeHttpCallbacks[id]; if(!cb)return; delete _nativeHttpCallbacks[id];
+  cb(status,body);
+};
+function nativeHttpPost(url,apiKey,bodyObj,timeoutMs){
+  return new Promise((resolve,reject)=>{
+    const id="h"+Date.now()+"_"+Math.random().toString(36).slice(2,8);
+    const timer=setTimeout(()=>{ delete _nativeHttpCallbacks[id];
+      reject(new Error("timed out after "+Math.round(timeoutMs/1000)+"s")); },timeoutMs);
+    _nativeHttpCallbacks[id]=(status,body)=>{
+      clearTimeout(timer);
+      let data={}; try{ data=JSON.parse(body); }catch(e){}
+      resolve({status,data});
+    };
+    KatoriNative.httpPost(url,apiKey,JSON.stringify(bodyObj),id);
+  });
+}
+
 async function callOpenAICompat(provider,prompt,imageB64,imageMime,timeoutMs,jsonMode){
   const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
   try{
@@ -1342,11 +1363,17 @@ async function callOpenAICompat(provider,prompt,imageB64,imageMime,timeoutMs,jso
     if(imageB64)content.push({type:"image_url",image_url:{url:"data:"+imageMime+";base64,"+imageB64}});
     const body={model:provider.model,messages:[{role:"user",content}],
       temperature:jsonMode?0.2:0.6,max_tokens:jsonMode?2048:2500};
-    const res=await fetch(provider.url,{method:"POST",signal:ctrl.signal,
-      headers:{"Content-Type":"application/json","Authorization":"Bearer "+provider.key()},
-      body:JSON.stringify(body)});
-    const data=await res.json().catch(()=>({}));
-    if(!res.ok)throw new Error(provider.name+" HTTP "+res.status+": "+
+    let status,data;
+    if(window.KatoriNative && KatoriNative.httpPost){
+      const r=await nativeHttpPost(provider.url,provider.key(),body,timeoutMs);
+      status=r.status; data=r.data;
+    }else{
+      const res=await fetch(provider.url,{method:"POST",signal:ctrl.signal,
+        headers:{"Content-Type":"application/json","Authorization":"Bearer "+provider.key()},
+        body:JSON.stringify(body)});
+      status=res.status; data=await res.json().catch(()=>({}));
+    }
+    if(status<200||status>=300)throw new Error(provider.name+" HTTP "+status+": "+
       ((data.error&&(data.error.message||data.error))||"error"));
     const text=((data.choices||[])[0]?.message?.content)||"";
     if(!text)throw new Error(provider.name+" returned empty reply");
@@ -1639,6 +1666,31 @@ async function callGemini(model, prompt){
     }
   }finally{ clearInterval(tick); }
 }
+
+async function testAllProviders(){
+  const el=$("keyTestStatus");
+  saveApi();
+  const lines=[];
+  el.textContent="Testing providers…";
+  for(const pr of PROVIDERS){
+    if(!pr.key()){ lines.push("⚪ "+pr.name+": no key saved"); continue; }
+    const t0=Date.now();
+    try{
+      const txt=await callOpenAICompat(pr,"Reply with exactly: OK",null,null,30000,false);
+      lines.push("✅ "+pr.name+": replied \""+txt.trim().slice(0,20)+"\" in "+((Date.now()-t0)/1000).toFixed(1)+"s");
+    }catch(e){ lines.push("❌ "+pr.name+": "+e.message); }
+    el.innerHTML=lines.map(esc).join("<br>");
+  }
+  if(S.apiKey){
+    try{ const t0=Date.now(); await geminiPlainRaw("Reply with exactly: OK",false);
+      lines.push("✅ Gemini: replied in "+((Date.now()-t0)/1000).toFixed(1)+"s");
+    }catch(e){ lines.push("❌ Gemini: "+e.message); }
+  }else lines.push("⚪ Gemini: no key saved");
+  if(!(window.KatoriNative&&KatoriNative.httpPost))
+    lines.push("ℹ️ Browser mode: NVIDIA blocks browser calls (CORS) — it works inside the Katori APK.");
+  el.innerHTML=lines.map(esc).join("<br>");
+}
+
 async function testApiKey(){
   const key=$("apiKey").value.trim()||S.apiKey;
   const el=$("keyTestStatus");
