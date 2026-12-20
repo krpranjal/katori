@@ -459,6 +459,21 @@ body.dark .btn.ghost{background:transparent}
     <div class="card">
       <h2>Photo AI providers</h2>
       <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
+      <label>🏆 Azure OpenAI key (student $100 credit — recommended primary)</label>
+      <input type="password" id="azureKey" placeholder="Azure OpenAI API key" autocomplete="off">
+      <label>Azure resource name</label>
+      <input type="text" id="azureResource" placeholder="e.g. katori-ai (from katori-ai.openai.azure.com)" autocomplete="off">
+      <label>Azure deployment / model name</label>
+      <input type="text" id="azureModel" placeholder="gpt-4o-mini" autocomplete="off">
+      <details style="margin:8px 0"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">Azure student setup (10 min, $100 free credit)</summary>
+        <p class="note" style="margin:9px 0 0;line-height:1.65">
+        1. <b>azure.microsoft.com/free/students</b> → sign up with college email ($100 credit, no card, renewable yearly)<br>
+        2. portal.azure.com → Create resource → <b>Azure OpenAI</b> → name it e.g. katori-ai, region East US / Sweden Central<br>
+        3. Open the resource → <b>Keys and Endpoint</b> → copy Key 1<br>
+        4. <b>Azure AI Foundry</b> (ai.azure.com) → Deployments → Deploy <b>gpt-4o-mini</b> (vision, cheapest)<br>
+        5. Paste key + resource name above, model gpt-4o-mini, Save, Test all providers.<br>
+        Cost: ~$0.001-0.003 per photo → $100 lasts years at 4 meals/day. Paid-tier quota, no free-tier congestion.</p>
+      </details>
       <label>🥇 NVIDIA NIM key (recommended — free, ~40 req/min, no daily quota wall)</label>
       <input type="password" id="nvidiaKey" placeholder="nvapi-… from build.nvidia.com" autocomplete="off">
       <label>🥈 OpenRouter key (backup — free vision models, 50/day)</label>
@@ -481,7 +496,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.3.6 · 4-Model Chain + Retries</p>
+      <p class="note">Katori v3.4 · Azure Student Credit Primary</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1330,6 +1345,9 @@ function showVoicePreview(items){
 
 /* MULTI-PROVIDER AI: NVIDIA (primary) -> OpenRouter (backup) -> Gemini (fallback) */
 const PROVIDERS=[
+ {id:"azure",name:"Azure OpenAI (student credit)",
+  url:()=>"https://"+(S.azureResource||"")+".openai.azure.com/openai/v1/chat/completions",
+  model:()=>S.azureModel||"gpt-4o-mini",key:()=>S.azureKey&&S.azureResource?S.azureKey:""},
  {id:"nvidia",name:"NVIDIA Nemotron VL",url:"https://integrate.api.nvidia.com/v1/chat/completions",
   model:"nvidia/nemotron-3.5-super-vl-120b-a12b",key:()=>S.nvidiaKey},
  {id:"nvidia2",name:"NVIDIA Llama 3.2 90B Vision",url:"https://integrate.api.nvidia.com/v1/chat/completions",
@@ -1384,14 +1402,14 @@ async function callOpenAICompatOnce(provider,prompt,imageB64,imageMime,timeoutMs
   try{
     const content=[{type:"text",text:prompt}];
     if(imageB64)content.push({type:"image_url",image_url:{url:"data:"+imageMime+";base64,"+imageB64}});
-    const body={model:provider.model,messages:[{role:"user",content}],
+    const body={model:typeof provider.model==="function"?provider.model():provider.model,messages:[{role:"user",content}],
       temperature:jsonMode?0.2:0.6,max_tokens:jsonMode?8192:2500};
     let status,data;
     if(window.KatoriNative && KatoriNative.httpPost){
-      const r=await nativeHttpPost(provider.url,provider.key(),body,timeoutMs);
+      const r=await nativeHttpPost(typeof provider.url==="function"?provider.url():provider.url,provider.key(),body,timeoutMs);
       status=r.status; data=r.data;
     }else{
-      const res=await fetch(provider.url,{method:"POST",signal:ctrl.signal,
+      const res=await fetch(typeof provider.url==="function"?provider.url():provider.url,{method:"POST",signal:ctrl.signal,
         headers:{"Content-Type":"application/json","Authorization":"Bearer "+provider.key()},
         body:JSON.stringify(body)});
       status=res.status; data=await res.json().catch(()=>({}));
@@ -2202,7 +2220,7 @@ async function backupToDrive(manual){
   ensureDriveToken(async()=>{
     try{
       if(manual)toast("☁️ Backing up to Drive…");
-      const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; const content=JSON.stringify(_bk);
+      const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; delete _bk.azureKey; const content=JSON.stringify(_bk);
       const existing=await driveFindBackup();
       let r;
       if(existing){
@@ -2413,7 +2431,7 @@ function renderSettings(){
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
-  $("apiKey").value=S.apiKey; $("nvidiaKey").value=S.nvidiaKey||""; $("openrouterKey").value=S.openrouterKey||"";
+  $("apiKey").value=S.apiKey; $("nvidiaKey").value=S.nvidiaKey||""; $("openrouterKey").value=S.openrouterKey||""; $("azureKey").value=S.azureKey||""; $("azureResource").value=S.azureResource||""; $("azureModel").value=S.azureModel||"gpt-4o-mini";
   const sel=$("apiModel");
   if(![...sel.options].some(o=>o.value===S.model)){
     const o=document.createElement("option"); o.value=S.model; o.textContent=S.model; sel.appendChild(o);
@@ -2513,10 +2531,10 @@ function saveTargets(){
   const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
   save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
-function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.nvidiaKey=$("nvidiaKey").value.trim(); S.openrouterKey=$("openrouterKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
+function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.nvidiaKey=$("nvidiaKey").value.trim(); S.openrouterKey=$("openrouterKey").value.trim(); S.azureKey=$("azureKey").value.trim(); S.azureResource=$("azureResource").value.trim().replace(/^https?:\/\//,"").replace(/\.openai\.azure\.com.*$/,""); S.azureModel=$("azureModel").value.trim()||"gpt-4o-mini"; S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   S.lastBackup=Date.now(); save(); renderBackupBanner();
-  const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
+  const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; delete _bk.azureKey; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
