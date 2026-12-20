@@ -476,7 +476,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.2 · Drive Auto-Backup</p>
+      <p class="note">Katori v3.2.2 · Drive Auto-Backup + Key Diagnostics</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1542,21 +1542,46 @@ async function testApiKey(){
   const key=$("apiKey").value.trim()||S.apiKey;
   const el=$("keyTestStatus");
   if(!key){ el.textContent="Paste your key first, then test."; return; }
-  el.textContent="Testing key with Flash…";
-  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),20000);
   const t0=Date.now();
+  const tick=setInterval(()=>{ el.textContent="Testing… "+Math.round((Date.now()-t0)/1000)+"s"; },500);
+  el.textContent="Testing… 0s";
   try{
-    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
-      method:"POST", signal:ctrl.signal,
-      headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({contents:[{parts:[{text:"Reply with exactly: OK"}]}],generationConfig:{maxOutputTokens:16}})
-    });
+    // Step 1: is the key itself valid? (model list uses no generation quota)
+    const listRes=await fetch("https://generativelanguage.googleapis.com/v1beta/models",
+      {headers:{"x-goog-api-key":key}});
+    const listData=await listRes.json().catch(()=>({}));
+    if(!listRes.ok){
+      throw new Error("Key rejected at step 1 (HTTP "+listRes.status+"): "+
+        ((listData.error&&listData.error.message)||"unknown error"));
+    }
+    // Step 2: can Flash actually generate? (quota / billing shows up here)
+    const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),30000);
+    let res;
+    try{
+      res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
+        method:"POST", signal:ctrl.signal,
+        headers:{"Content-Type":"application/json","x-goog-api-key":key},
+        body:JSON.stringify({contents:[{parts:[{text:"Reply with exactly: OK"}]}],
+          generationConfig:{maxOutputTokens:256}})
+      });
+    }finally{ clearTimeout(timer); }
     const data=await res.json().catch(()=>({}));
-    if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
-    el.textContent="✅ Key works — Flash replied in "+((Date.now()-t0)/1000).toFixed(1)+"s. Photo analysis should work now.";
+    if(!res.ok){
+      const msg=(data.error&&data.error.message)||("HTTP "+res.status);
+      let hint="";
+      if(res.status===429) hint=" → Free quota/rate limit hit. Wait a minute; daily quota resets midnight Pacific.";
+      else if(/prepay|billing|credits/i.test(msg)) hint=" → Key's project is on Prepay with ₹0 balance. Create a key in a project WITHOUT billing, or top up.";
+      else if(res.status===403) hint=" → Key restrictions may block this app/origin. Check API key restrictions in AI Studio.";
+      throw new Error("Key is valid, but generation failed (HTTP "+res.status+"): "+msg+hint);
+    }
+    const text=((data.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join("").trim();
+    el.textContent="✅ Key works — Flash replied \""+(text||"(empty)")+"\" in "+
+      ((Date.now()-t0)/1000).toFixed(1)+"s. Photo analysis should work.";
   }catch(e){
-    el.textContent="⚠️ "+(e.name==="AbortError"?"Timed out after 20s — Google didn't answer. Check connection and retry.":e.message);
-  }finally{ clearTimeout(timer); }
+    el.textContent="⚠️ "+(e.name==="AbortError"
+      ? "Timed out after 30s — Google accepted the request but never answered (free-tier queue). Retry in a minute."
+      : e.message);
+  }finally{ clearInterval(tick); }
 }
 function needsCouncil(result){
   const items=result.items;
@@ -1994,7 +2019,7 @@ async function backupToDrive(manual){
   ensureDriveToken(async()=>{
     try{
       if(manual)toast("☁️ Backing up to Drive…");
-      const content=JSON.stringify(S);
+      const _bk=Object.assign({},S); delete _bk.apiKey; const content=JSON.stringify(_bk);
       const existing=await driveFindBackup();
       let r;
       if(existing){
@@ -2029,7 +2054,7 @@ async function restoreFromDrive(){
       if(!r.ok) throw new Error("Download failed ("+r.status+")");
       const data=await r.json();
       if(!data.logs) throw new Error("Backup file looks invalid");
-      S=data; save(); location.reload();
+      const _k=S.apiKey; S=data; if(!S.apiKey)S.apiKey=_k||""; save(); location.reload();
     }catch(e){ toast("Restore failed: "+e.message); }
   });
 }
@@ -2308,7 +2333,7 @@ function saveTargets(){
 function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   S.lastBackup=Date.now(); save(); renderBackupBanner();
-  const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  const _bk=Object.assign({},S); delete _bk.apiKey; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
