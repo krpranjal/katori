@@ -356,6 +356,12 @@ body.dark .btn.ghost{background:transparent}
       <div id="glowList"></div>
       <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Your routine: AM cleanse + moisturise + sunscreen if UV high · PM cleanse + moisturise · serum at night 4x/week · oil Saturday.</p>
     </div>
+    <div class="card">
+      <h2>🔔 Glow reminders <span style="color:var(--muted);font-size:13px;font-weight:700">with chime</span></h2>
+      <div id="glowRemList"></div>
+      <button class="btn" style="margin-top:10px" onclick="saveGlowReminders()">Save glow reminders</button>
+      <p class="note" style="margin:9px 0 0">Chiming notifications even when Katori is closed. Needs the latest APK + notifications allowed.</p>
+    </div>
   </section>
 
   <section id="view-settings" class="view">
@@ -738,7 +744,7 @@ function show(view,btn){
   if(view==="search") renderSearch();
   if(view==="history") renderHistory();
   if(view==="settings") renderSettings();
-  if(view==="glow"){ renderGlow(); _uvAutoDone=false; autoUV(); }
+  if(view==="glow"){ renderGlow(); renderGlowReminders(); _uvAutoDone=false; autoUV(); }
   window.scrollTo(0,0);
 }
 
@@ -2116,6 +2122,36 @@ function checkUV(manual){
     err=>{ if(S.geo){ el.textContent="Using last saved location…"; fetchUV(S.geo.lat,S.geo.lon).catch(()=>{ el.textContent="Allow location permission to check UV."; }); }
            else el.textContent="Allow location permission to check UV — Katori only uses it for the UV index."; },
     {timeout:12000,maximumAge:600000});
+}
+
+const GLOW_REMINDERS=[
+ {id:"am",name:"AM skincare",body:"Cleanse, moisturise, and check UV in Katori before sunscreen.",time:"09:00",mask:127},
+ {id:"pm",name:"PM skincare",body:"Cleanse and moisturise before bed.",time:"00:15",mask:127},
+ {id:"serum",name:"Hair serum",body:"Serum night: apply hair serum before sleep.",time:"00:20",mask:(1<<0)|(1<<1)|(1<<3)|(1<<5)},
+ {id:"oil",name:"Hair oil (Saturday)",body:"Saturday: oil your hair today.",time:"20:00",mask:(1<<6)}
+];
+function glowRemConfig(){
+  const saved=S.glowReminders||{};
+  return GLOW_REMINDERS.map(x=>Object.assign({},x,saved[x.id]||{},{on:saved[x.id]?!!saved[x.id].on:true}));
+}
+function renderGlowReminders(){
+  const cfg=glowRemConfig();
+  $("glowRemList").innerHTML=cfg.map(x=>
+    '<div style="display:flex;align-items:center;gap:11px;background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:7px 0">'
+    +'<input type="checkbox" id="glowRemOn_'+x.id+'" '+(x.on?"checked":"")+' style="width:20px;height:20px">'
+    +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b></span>'
+    +'<input type="time" id="glowRemTime_'+x.id+'" value="'+x.time+'" style="width:118px;padding:9px"></div>'
+  ).join("");
+}
+function saveGlowReminders(){
+  S.glowReminders={};
+  const cfg=glowRemConfig();
+  cfg.forEach(x=>{ S.glowReminders[x.id]={on:$("glowRemOn_"+x.id).checked,time:$("glowRemTime_"+x.id).value||x.time}; });
+  save();
+  if(window.KatoriNative&&KatoriNative.setGlowReminder){
+    glowRemConfig().forEach((x,i)=>KatoriNative.setGlowReminder(x.name,x.body,x.time,x.mask,x.on,401+i));
+    toast("🔔 Glow reminders set with chime");
+  }else toast("Saved — install the latest APK for chiming notifications");
 }
 
 /* SMART REMINDERS */
