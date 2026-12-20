@@ -174,6 +174,7 @@ body.dark .btn.ghost{background:transparent}
         <div class="row2"><span>Fibre</span><div class="track"><div class="fill" id="barFibre" style="background:#b8e986;width:0%"></div></div><span class="val" id="mFibre">0g</span></div>
       </div>
       <p class="note" id="proteinNote" style="margin:13px 0 0;color:rgba(255,255,255,.92);font-weight:600"></p>
+      <p class="note" id="sodiumNote" style="margin:6px 0 0;color:#cfe4ff;font-weight:600"></p>
     </div>
     <div class="quick">
       <button onclick="show('snap',document.querySelector('nav button[data-view=snap]'))"><span class="qi">📸</span><span class="ql">Snap meal</span><br><span class="qs">AI photo log</span></button>
@@ -403,7 +404,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.8 · Reminders + Sugar/Sodium</p>
+      <p class="note">Katori v2.8.1 · Sodium Everywhere</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -658,6 +659,9 @@ function renderToday(){
   $("mSodium").textContent=r0(t.sodium)+" / 2300mg";
   const pLeft=tg.protein-t.protein;
   $("proteinNote").textContent = pLeft>0 ? "💪 "+r0(pLeft)+"g protein to go — you've got this" : "✅ Protein target smashed. Great work!";
+  $("sodiumNote").textContent = t.sodium>2300 ? "🧂 Sodium over 2300mg — expect face puffiness tomorrow; water + potassium (banana, curd) helps"
+    : t.sodium>1700 ? "🧂 Sodium getting high ("+r0(t.sodium)+"mg) — keep dinner light on salt for a slimmer face"
+    : "🧂 Sodium in safe zone for a slim face ("+r0(t.sodium)+"mg)";
   const meals=[["Breakfast","🌅"],["Lunch","☀️"],["Dinner","🌙"],["Snacks","🍎"]];
   let html="<h2>Today's meals</h2>";
   for(const [m,ic] of meals){
@@ -723,7 +727,11 @@ function saveStepsWeight(){
 
 /* SEARCH */
 let searchSel={}; // key -> {amount, unit}
-function allFoods(){ return [...S.customFoods.map(f=>[f.name,f.portion,f.kcal,f.protein,f.carbs,f.fat,f.fibre||0]),...FOODS]; }
+/* Estimated sugar (g) + sodium (mg) per portion, mess/home calibrated.
+   Salted curries/dal ~450-600mg; plain staples near zero. Estimates, not lab values. */
+const SUGAR_SODIUM = {"Roti / Phulka": [0, 5], "Roti with ghee": [0, 10], "Plain Paratha": [0, 120], "Aloo Paratha": [1, 300], "Paneer Paratha": [1, 320], "Puri": [0, 80], "Bhatura": [1, 250], "Naan (butter)": [2, 350], "Cooked Rice": [0, 5], "Jeera Rice": [0, 300], "Veg Biryani": [3, 700], "Chicken Biryani": [3, 850], "Khichdi (dal+rice)": [1, 450], "Dal Tadka": [2, 450], "Dal Makhani": [3, 550], "Rajma Curry": [3, 500], "Chole": [3, 550], "Chana Dal": [2, 450], "Sambar": [3, 550], "Rasam": [2, 600], "Mixed Veg Sabzi": [4, 400], "Aloo Gobi": [3, 400], "Bhindi Masala": [3, 380], "Baingan Bharta": [4, 420], "Palak Paneer": [3, 500], "Paneer Butter Masala": [6, 600], "Matar Paneer": [5, 520], "Kadhai Paneer": [4, 550], "Soya Chunk Curry": [3, 500], "Egg Curry (2 eggs)": [3, 550], "Boiled Egg": [0, 70], "Masala Omelette (2 eggs)": [1, 320], "Chicken Curry (home)": [3, 550], "Butter Chicken": [6, 650], "Grilled Chicken Breast": [0, 90], "Fish Curry": [3, 550], "Curd / Dahi": [7, 70], "Raita": [6, 250], "Toned Milk": [12, 110], "Full Cream Milk": [12, 110], "Paneer (raw)": [3, 40], "Whey Protein": [2, 150], "Poha": [4, 450], "Upma": [3, 500], "Idli": [1, 450], "Plain Dosa": [1, 500], "Masala Dosa": [2, 650], "Uttapam": [2, 450], "Medu Vada": [0, 450], "Pav Bhaji": [8, 900], "Chole Bhature": [4, 1000], "Samosa": [1, 350], "Pakora": [1, 400], "Maggi Noodles": [2, 1100], "Veg Sandwich": [3, 450], "Oats (cooked in milk)": [8, 120], "Peanut Butter": [3, 150], "Banana": [14, 1], "Apple": [19, 1], "Mango": [45, 2], "Papaya": [11, 8], "Guava": [9, 2], "Dates": [16, 1], "Almonds": [1, 1], "Roasted Peanuts": [1, 200], "Roasted Chana": [3, 250], "Makhana (roasted)": [0, 150], "Masala Chai (with sugar)": [10, 40], "Coffee (milk+sugar)": [10, 50], "Sweet Lassi": [25, 90], "Salted Chaas": [5, 350], "Protein Bar": [3, 200], "Rajma Rice Plate": [4, 950], "Dal Rice Plate": [3, 900], "Veg Thali": [8, 1300], "Sprouts Salad": [2, 250], "Moong Dal Chilla": [1, 350], "Besan Chilla": [1, 380], "Thepla": [1, 300], "Dhokla": [4, 450], "Lemon Rice": [1, 500], "Curd Rice": [6, 400], "Bread Slice": [2, 170], "Butter": [0, 90], "Ghee": [0, 0], "Cooking Oil": [0, 0], "Sugar": [5, 0], "Honey": [17, 1], "Cheese Slice": [1, 330], "Egg White": [0, 55], "Boiled Chickpeas": [4, 120], "Boiled Rajma": [1, 100], "Soya Chunks (dry)": [0, 20], "Tofu": [1, 30], "Coconut Chutney": [1, 250], "Green Chutney": [1, 300], "Aloo Tikki": [1, 400], "Bread Pakora": [2, 500], "Kheer": [22, 90], "Gulab Jamun": [28, 40], "Jalebi": [25, 30], "Ice Cream": [21, 80], "Besan Laddu": [18, 15], "Motichoor Laddu": [20, 20], "Coconut Laddu": [16, 30], "Kaju Katli": [14, 10], "Rasgulla": [24, 25], "Rasmalai": [22, 60], "Milk Barfi": [20, 50], "Peda": [16, 40], "Suji Halwa": [24, 60], "Gajar Halwa": [26, 80], "Moong Dal Halwa": [24, 40], "Kulfi": [20, 70], "Cake Slice": [26, 280], "Brownie": [24, 180], "Biscuits (glucose)": [8, 120], "Namkeen Mixture": [1, 450], "Khakhra": [0, 280], "Mathri": [0, 300], "Peanut Chikki": [14, 60], "Pani Puri": [2, 700], "Bhel Puri": [4, 650], "Dahi Puri": [8, 550], "Aloo Chaat": [2, 600], "Veg Momos": [2, 550], "Chicken Momos": [1, 600], "Hakka Noodles": [3, 1100], "Veg Fried Rice": [2, 800], "Veg Burger": [6, 750], "Pizza Slice": [4, 650], "Pasta (white sauce)": [5, 700], "French Fries": [0, 350], "Popcorn (salted)": [0, 300], "Tomato Soup": [8, 650], "Fruit Salad": [22, 10], "Coconut Water": [6, 60], "Orange Juice": [21, 5], "Sugarcane Juice": [35, 15], "Protein Shake (milk+whey)": [14, 260], "Black Coffee": [0, 5], "Chai (no sugar)": [3, 40], "Corn Chaat": [4, 350], "Grilled Sandwich": [4, 650]};
+FOODS.forEach(f=>{ const ss=SUGAR_SODIUM[f[0]]||[0,250]; f[7]=ss[0]; f[8]=ss[1]; });
+function allFoods(){ return [...S.customFoods.map(f=>[f.name,f.portion,f.kcal,f.protein,f.carbs,f.fat,f.fibre||0,f.sugar||0,f.sodium||0]),...FOODS]; }
 const UNIT_GRAMS={g:1,oz:28.35,ml:1,katori:180,plate:300,bowl:200,cup:240,glass:250,tbsp:15,tsp:5};
 const UNIT_LABEL={serving:"serving",g:"grams",oz:"oz",ml:"ml",katori:"katori",plate:"plate",bowl:"bowl",cup:"cup",glass:"glass",tbsp:"tbsp",tsp:"tsp"};
 function portionGrams(f){
@@ -1264,7 +1272,7 @@ async function resolveVoice(items){
     const list=unknown.map(i=>i.unmatched).join("; ");
     const parsed=await callGeminiText(
       "Estimate nutrition for these Indian food items exactly as described: "+list+
-      ". Reply ONLY JSON: {\"items\":[{\"name\":\"Besan Laddu\",\"portion\":\"1 piece\",\"kcal\":180,\"protein\":3,\"carbs\":22,\"fat\":9,\"fibre\":1}]}"+
+      ". Reply ONLY JSON: {\"items\":[{\"name\":\"Besan Laddu\",\"portion\":\"1 piece\",\"kcal\":180,\"protein\":3,\"carbs\":22,\"fat\":9,\"fibre\":1,\"sugar\":2,\"sodium\":450}]}"+
       " One entry per described item, totals for the quantity described, realistic home/mithai values.");
     const aiItems=(parsed.items||[]).map(i=>({
       food:[i.name,i.portion||"1 serving",+i.kcal||0,+i.protein||0,+i.carbs||0,+i.fat||0,+i.fibre||0],
@@ -1285,7 +1293,7 @@ function addVoiceItems(){
   const meal=$("searchMeal").value;
   (window._voiceItems||[]).filter(i=>i.food).forEach(i=>{
     addItem({name:i.food[0],portion:i.label,kcal:i.food[2]*i.fac,protein:i.food[3]*i.fac,
-      carbs:i.food[4]*i.fac,fat:i.food[5]*i.fac,fibre:(i.food[6]||0)*i.fac,qty:1},meal);
+      carbs:i.food[4]*i.fac,sugar:(i.food[7]||0)*i.fac,sodium:(i.food[8]||0)*i.fac,fat:i.food[5]*i.fac,fibre:(i.food[6]||0)*i.fac,qty:1},meal);
   });
   $("voicePreview").innerHTML=""; $("voiceText").value="";
 }
@@ -1365,7 +1373,7 @@ Use scale cues: a standard thali plate is ~27cm, a katori holds ~150-180ml, a ro
 Count discrete pieces (rotis, idlis, eggs, pieces of paneer/chicken) individually.
 For each item estimate the portion AS SERVED using Indian household units (katori, roti count, ladle, glass, plate) plus approximate grams,
 and estimate calories and macros for that portion as served, including typical home cooking oil/ghee (look for oil sheen on curries).
-Be realistic, not optimistic. If unsure about an item, include it with lower confidence rather than omitting it.` +
+Be realistic, not optimistic. If unsure about an item, include it with lower confidence rather than omitting it. Also estimate sugar (g, natural + added) and sodium (mg) per item: mess/restaurant curries and dal are salty, typically 450-650mg sodium per katori; plain rice/roti are near 0; pickle/papad/namkeen are very high.` +
   (hint ? `
 The eater adds this context the photo cannot show: "${hint}". Factor it into your estimates.` : "") +
   (weight>0 ? `
@@ -1373,7 +1381,7 @@ The total weight of all food on the plate is ${weight}g. Make your per-item gram
   (extra||"") +
   `
 Reply with ONLY valid JSON, no markdown, in exactly this shape:
-{"complexity":"simple","items":[{"name":"Dal Tadka","portion":"1 katori (~180g)","kcal":170,"protein":8,"carbs":20,"fat":6,"fibre":5,"confidence":"high"}]}
+{"complexity":"simple","items":[{"name":"Dal Tadka","portion":"1 katori (~180g)","kcal":170,"protein":8,"carbs":20,"fat":6,"fibre":5,"sugar":2,"sodium":450,"confidence":"high"}]}
 complexity is simple (1-2 clear items), moderate (3-4 items) or complex (5+ items, mixed/hidden items, or hard to judge portions).
 confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
 }
@@ -1531,7 +1539,7 @@ function renderSnap(){
 function bumpSnap(idx,d){ snapItems[idx].qty=Math.max(0.5,Math.min(10,snapItems[idx].qty+d)); renderSnap(); }
 function saveSnap(){
   const meal=$("snapMeal").value;
-  snapItems.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,qty:i.qty},meal));
+  snapItems.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,sugar:i.sugar||0,sodium:i.sodium||0,qty:i.qty},meal));
   snapItems=[]; $("snapResults").innerHTML=""; $("snapStatus").textContent="";
   show("today",document.querySelector('nav button[data-view="today"]'));
 }
