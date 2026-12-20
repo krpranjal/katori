@@ -354,7 +354,7 @@ body.dark .btn.ghost{background:transparent}
         <button class="btn ghost" style="margin-top:9px" onclick="checkUV(true)">↻ Refresh UV</button>
       </div>
       <div id="glowList"></div>
-      <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Your routine: AM cleanse + moisturise + sunscreen if UV high · PM cleanse + moisturise · serum 4x/week · oil Saturday.</p>
+      <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Your routine: AM cleanse + moisturise + sunscreen if UV high · PM cleanse + moisturise · serum at night 4x/week · oil Saturday.</p>
     </div>
   </section>
 
@@ -2051,7 +2051,7 @@ const GLOW_DEFAULTS=[
  {id:"am_spf",group:"🌅 AM skin",name:"Sunscreen (only if UV is high)"},
  {id:"pm_cleanse",group:"🌙 PM skin",name:"Cleanse"},
  {id:"pm_moist",group:"🌙 PM skin",name:"Moisturise"},
- {id:"hair_serum",group:"💇 Hair",name:"Hair serum",days:[1,3,5,0]},
+ {id:"hair_serum",group:"💇 Hair (night)",name:"Hair serum at night",days:[1,3,5,0]},
  {id:"hair_oil",group:"💇 Hair",name:"Oil hair (Saturday)",days:[6]}
 ];
 function renderGlow(){
