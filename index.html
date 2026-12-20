@@ -255,6 +255,9 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
+      <p class="note">Katori v1.2 · Model Council edition</p>
+      <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
+      <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
       <button class="btn ghost" onclick="exportData()">Export backup (JSON)</button>
       <div style="height:8px"></div>
@@ -650,7 +653,23 @@ function exportData(){
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
 
 renderToday();
-if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+async function forceUpdate(){
+  toast("Checking for update…");
+  try{
+    if("serviceWorker" in navigator){
+      const reg=await navigator.serviceWorker.getRegistration();
+      if(reg) await reg.update();
+    }
+  }catch(e){}
+  setTimeout(()=>location.reload(),600);
+}
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.register("sw.js").then(reg=>reg.update()).catch(()=>{});
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(reloaded) return; reloaded=true; location.reload();
+  });
+}
 </script>
 </body>
 </html>
