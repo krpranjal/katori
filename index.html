@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Katori — Indian Calorie Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f7f5ef; --card:#ffffff; --ink:#1c2420; --muted:#6b756e;
+  --green:#14532d; --green2:#1d7a43; --accent:#e4572e; --line:#e6e2d6;
+  --radius:16px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:92px}
+header{background:var(--green);color:#fff;padding:18px 18px 14px;border-radius:0 0 22px 22px}
+header h1{margin:0;font-size:24px;letter-spacing:.2px}
+header p{margin:3px 0 0;opacity:.85;font-size:13px}
+main{padding:14px;max-width:560px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.04)}
+.datebar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.datebar button{background:var(--card);border:1px solid var(--line);border-radius:10px;width:38px;height:38px;font-size:18px;cursor:pointer}
+.datebar strong{font-size:15px}
+.kcal-big{font-size:38px;font-weight:800;line-height:1}
+.kcal-sub{color:var(--muted);font-size:13px;margin-top:4px}
+.bar{height:10px;background:#eee9da;border-radius:99px;overflow:hidden;margin:12px 0 4px}
+.bar>div{height:100%;background:var(--green2);border-radius:99px;transition:width .3s}
+.bar.over>div{background:var(--accent)}
+.macros{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;text-align:center}
+.macros .m{background:#faf8f1;border-radius:12px;padding:9px 2px}
+.macros b{display:block;font-size:15px}
+.macros span{font-size:11px;color:var(--muted)}
+h2{font-size:16px;margin:4px 0 10px}
+h3{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:14px 0 6px}
+.item{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:none}
+.item .n{font-weight:600;font-size:14px}
+.item .d{font-size:12px;color:var(--muted)}
+.item .k{font-weight:700;font-size:14px;text-align:right}
+.del{background:none;border:none;color:var(--accent);font-size:17px;cursor:pointer;padding:4px 0 4px 10px}
+input[type=text],input[type=number],input[type=password],select{
+  width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:15px;background:#fff;margin-bottom:10px}
+label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bottom:4px}
+.btn{display:block;width:100%;padding:14px;border:none;border-radius:14px;background:var(--green);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.btn.accent{background:var(--accent)}
+.btn.ghost{background:#fff;color:var(--green);border:1.5px solid var(--green)}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.food{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.food:last-child{border-bottom:none}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:#faf8f1;font-size:16px;cursor:pointer}
+.qty b{min-width:34px;text-align:center;font-size:14px}
+.addbtn{background:var(--green2);color:#fff;border:none;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
+  display:flex;padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:10}
+nav button{flex:1;background:none;border:none;font-size:11px;color:var(--muted);cursor:pointer;padding:4px 0;font-weight:600}
+nav button .ic{display:block;font-size:21px;margin-bottom:2px}
+nav button.on{color:var(--green)}
+nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;line-height:46px;border-radius:50%;margin:-18px auto 2px;font-size:22px;box-shadow:0 4px 12px rgba(228,87,46,.4)}
+.view{display:none}.view.on{display:block}
+#photoPreview{width:100%;border-radius:14px;display:none;margin-bottom:12px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.5}
+.toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;
+  padding:11px 18px;border-radius:99px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:20;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hist{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.hist:last-child{border-bottom:none}
+@media (max-width:380px){.macros{grid-template-columns:repeat(2,1fr)}.kcal-big{font-size:32px}main{padding:10px}}
+@media (min-width:700px){main{max-width:640px}}
+.conf{font-size:11px;background:#eef6f0;color:var(--green);border-radius:99px;padding:2px 8px;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>🥣 Katori</h1>
+  <p>Indian home food, tracked properly.</p>
+</header>
+<main>
+  <!-- TODAY -->
+  <section id="view-today" class="view on">
+    <div class="datebar">
+      <button onclick="shiftDate(-1)">‹</button>
+      <strong id="dateLabel"></strong>
+      <button onclick="shiftDate(1)">›</button>
+    </div>
+    <div class="card">
+      <div class="kcal-big"><span id="kcalEaten">0</span><span style="font-size:16px;color:var(--muted)"> / <span id="kcalTarget">0</span> kcal</span></div>
+      <div class="kcal-sub" id="kcalLeft"></div>
+      <div class="bar" id="kcalBar"><div style="width:0%"></div></div>
+      <div class="macros">
+        <div class="m"><b id="mProtein">0g</b><span>Protein</span></div>
+        <div class="m"><b id="mCarbs">0g</b><span>Carbs</span></div>
+        <div class="m"><b id="mFat">0g</b><span>Fat</span></div>
+        <div class="m"><b id="mFibre">0g</b><span>Fibre</span></div>
+      </div>
+      <p class="note" id="proteinNote" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card" id="setupBanner" style="display:none;border-color:var(--accent)">
+      <h2>👋 Set up your profile</h2>
+      <p class="note">Enter age, height, weight and goal once — Katori calculates your calorie and protein targets, and you can change them anytime inside the app.</p>
+      <button class="btn accent" onclick="show('settings',document.querySelector('nav button[data-view=settings]'))">Set up now</button>
+    </div>
+    <div class="card" id="mealsCard"></div>
+    <div class="card">
+      <h2>Steps &amp; weight</h2>
+      <div class="row">
+        <div><label>Steps today</label><input type="number" id="stepsInput" placeholder="e.g. 8500" inputmode="numeric"></div>
+        <div><label>Weight (kg)</label><input type="number" id="weightInput" placeholder="e.g. 72.4" step="0.1" inputmode="decimal"></div>
+      </div>
+      <button class="btn ghost" onclick="saveStepsWeight()">Save</button>
+      <p class="note" style="margin:10px 0 0">Auto-sync from Google Fit / Health Connect arrives with the native Android wrapper — for now, type them in (10 seconds).</p>
+    </div>
+  </section>
+
+  <!-- SEARCH -->
+  <section id="view-search" class="view">
+    <div class="card">
+      <h2>Add food</h2>
+      <label>Add to meal</label>
+      <select id="searchMeal">
+        <option>Breakfast</option><option selected>Lunch</option><option>Dinner</option><option>Snacks</option>
+      </select>
+      <input type="text" id="searchBox" placeholder="Search dal, roti, paneer, poha…" oninput="renderSearch()">
+      <div id="searchResults"></div>
+    </div>
+    <div class="card">
+      <h2>Custom food</h2>
+      <input type="text" id="cfName" placeholder="Name (e.g. Mummy's rajma)">
+      <input type="text" id="cfPortion" placeholder="Portion (e.g. 1 katori)">
+      <div class="row">
+        <input type="number" id="cfKcal" placeholder="kcal" inputmode="numeric">
+        <input type="number" id="cfProtein" placeholder="Protein g" inputmode="decimal">
+      </div>
+      <div class="row">
+        <input type="number" id="cfCarbs" placeholder="Carbs g" inputmode="decimal">
+        <input type="number" id="cfFat" placeholder="Fat g" inputmode="decimal">
+      </div>
+      <button class="btn" onclick="addCustom()">Add custom food</button>
+      <p class="note" style="margin:10px 0 0">Custom foods are saved and show up in search next time.</p>
+    </div>
+  </section>
+
+  <!-- SNAP -->
+  <section id="view-snap" class="view">
+    <div class="card">
+      <h2>📸 Snap your meal</h2>
+      <p class="note">Photo of your plate/thali → AI identifies each item, estimates portions in katori/roti units, and fills calories + macros. Adjust quantities before saving — oil and ghee inside the food are estimated, so your correction makes it accurate.</p>
+      <label>Add to meal</label>
+      <select id="snapMeal">
+        <option>Breakfast</option><option selected>Lunch</option><option>Dinner</option><option>Snacks</option>
+      </select>
+      <img id="photoPreview" alt="Your meal">
+      <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(event)">
+      <button class="btn accent" onclick="document.getElementById('photoInput').click()">Take / choose photo</button>
+      <div style="height:8px"></div>
+      <button class="btn" id="analyzeBtn" onclick="analyzePhoto()" disabled>Analyse photo</button>
+      <p class="note" id="snapStatus" style="margin:10px 0 0"></p>
+      <div id="snapResults"></div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="view-history" class="view">
+    <div class="card">
+      <h2>Last 14 days</h2>
+      <div id="historyList"></div>
+    </div>
+    <div class="card">
+      <h2>Weight trend</h2>
+      <div id="weightList"><p class="note">No weigh-ins yet. Add today's on the Today tab.</p></div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <h2>Profile &amp; goal</h2>
+      <p class="note">Change these anytime — your targets recalculate inside the app. No need to ask anyone.</p>
+      <div class="row">
+        <div><label>Sex</label><select id="pSex"><option value="male">Male</option><option value="female">Female</option></select></div>
+        <div><label>Age</label><input type="number" id="pAge" placeholder="e.g. 21" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <div><label>Height (cm)</label><input type="number" id="pHeight" placeholder="e.g. 172" inputmode="decimal"></div>
+        <div><label>Weight (kg)</label><input type="number" id="pWeight" placeholder="e.g. 70" step="0.1" inputmode="decimal"></div>
+      </div>
+      <label>Activity level</label>
+      <select id="pActivity">
+        <option value="1.2">Sedentary (desk, little exercise)</option>
+        <option value="1.375">Light (gym 1–3 days/week)</option>
+        <option value="1.55">Moderate (gym 3–5 days/week)</option>
+        <option value="1.725" selected>Active (gym daily / physical job)</option>
+        <option value="1.9">Athlete (2× training / heavy labour)</option>
+      </select>
+      <div class="row">
+        <div><label>Goal</label><select id="pGoal">
+          <option value="cut">Cut (lose fat)</option>
+          <option value="maintain">Maintain / recomp</option>
+          <option value="bulk">Bulk (gain muscle)</option>
+        </select></div>
+        <div><label>Pace</label><select id="pPace">
+          <option value="slow">Slow &amp; steady</option>
+          <option value="moderate" selected>Moderate</option>
+          <option value="fast">Fast</option>
+        </select></div>
+      </div>
+      <label>Protein target</label>
+      <select id="pProteinPerKg">
+        <option value="1.6">1.6 g per kg bodyweight</option>
+        <option value="2" selected>2.0 g per kg (gym standard)</option>
+        <option value="2.2">2.2 g per kg (aggressive cut)</option>
+      </select>
+      <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink);margin:4px 0 12px">
+        <input type="checkbox" id="pAuto" checked style="width:18px;height:18px"> Auto-update targets when my weight or profile changes
+      </label>
+      <button class="btn accent" onclick="saveProfile(true)">Calculate my targets</button>
+      <p class="note" id="profileResult" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card">
+      <h2>Daily targets</h2>
+      <p class="note">Auto-calculated from your profile above — or override manually here anytime.</p>
+      <div class="row">
+        <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric"></div>
+        <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric"></div>
+      </div>
+      <div class="row">
+        <div><label>Carbs (g)</label><input type="number" id="tCarbs" inputmode="numeric"></div>
+        <div><label>Fat (g)</label><input type="number" id="tFat" inputmode="numeric"></div>
+      </div>
+      <div><label>Fibre (g)</label><input type="number" id="tFibre" inputmode="numeric"></div>
+      <button class="btn" onclick="saveTargets()">Save targets</button>
+    </div>
+    <div class="card">
+      <h2>Photo AI (Gemini)</h2>
+      <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo.</p>
+      <label>Gemini API key</label>
+      <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
+      <label>Model</label>
+      <input type="text" id="apiModel">
+      <button class="btn" onclick="saveApi()">Save key</button>
+    </div>
+    <div class="card">
+      <h2>Your data</h2>
+      <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
+      <button class="btn ghost" onclick="exportData()">Export backup (JSON)</button>
+      <div style="height:8px"></div>
+      <button class="btn ghost" style="color:var(--accent);border-color:var(--accent)" onclick="clearData()">Erase all data</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-view="today" class="on" onclick="show('today',this)"><span class="ic">🏠</span>Today</button>
+  <button data-view="search" onclick="show('search',this)"><span class="ic">🔍</span>Search</button>
+  <button data-view="snap" class="snap" onclick="show('snap',this)"><span class="ic">📸</span>Snap</button>
+  <button data-view="history" onclick="show('history',this)"><span class="ic">📈</span>History</button>
+  <button data-view="settings" onclick="show('settings',this)"><span class="ic">⚙️</span>Settings</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+/* Indian household food database: [name, portion, kcal, protein, carbs, fat, fibre]
+   Values are typical home-cooked estimates per portion as served. */
+const FOODS = [
+["Roti / Phulka","1 medium",105,3,18,2,2],["Roti with ghee","1 medium",150,3,18,7,2],
+["Plain Paratha","1 medium",190,4,26,8,3],["Aloo Paratha","1 medium",260,5,38,10,4],
+["Paneer Paratha","1 medium",300,10,34,13,4],["Puri","1 piece",110,2,12,6,1],
+["Bhatura","1 piece",220,5,28,10,2],["Naan (butter)","1 piece",260,6,42,7,2],
+["Cooked Rice","1 katori (150g)",195,4,43,0.5,1],["Jeera Rice","1 katori",230,4,44,4,1],
+["Veg Biryani","1 plate (300g)",450,9,72,13,5],["Chicken Biryani","1 plate (350g)",600,32,70,20,4],
+["Khichdi (dal+rice)","1 katori",220,7,36,5,4],["Dal Tadka","1 katori",170,8,20,6,5],
+["Dal Makhani","1 katori",240,9,24,11,6],["Rajma Curry","1 katori",210,9,30,6,8],
+["Chole","1 katori",240,10,32,8,9],["Chana Dal","1 katori",200,9,28,6,7],
+["Sambar","1 katori",130,5,18,4,4],["Rasam","1 katori",60,2,8,2,2],
+["Mixed Veg Sabzi","1 katori",140,3,14,8,4],["Aloo Gobi","1 katori",160,3,20,7,4],
+["Bhindi Masala","1 katori",140,3,12,9,4],["Baingan Bharta","1 katori",150,3,14,9,5],
+["Palak Paneer","1 katori",230,11,10,16,4],["Paneer Butter Masala","1 katori",320,12,14,24,3],
+["Matar Paneer","1 katori",260,11,16,17,4],["Kadhai Paneer","1 katori",290,12,13,21,3],
+["Soya Chunk Curry","1 katori",220,20,14,9,6],["Egg Curry (2 eggs)","1 katori",260,14,10,18,2],
+["Boiled Egg","1 egg",78,6,0.5,5,0],["Masala Omelette (2 eggs)","1 plate",210,13,4,16,1],
+["Chicken Curry (home)","1 katori",280,26,8,16,2],["Butter Chicken","1 katori",380,24,12,26,2],
+["Grilled Chicken Breast","100g cooked",165,31,0,3.6,0],["Fish Curry","1 katori",240,22,8,13,2],
+["Curd / Dahi","1 katori (150g)",95,5,7,5,0],["Raita","1 katori",80,4,6,4,1],
+["Toned Milk","1 glass (250ml)",115,8,12,4,0],["Full Cream Milk","1 glass (250ml)",160,8,12,9,0],
+["Paneer (raw)","100g",265,18,4,20,0],["Whey Protein","1 scoop (30g)",120,24,3,1.5,0],
+["Poha","1 plate",270,5,46,7,3],["Upma","1 plate",280,6,42,9,3],
+["Idli","2 pieces + sambar",210,6,38,3,3],["Plain Dosa","1 + sambar/chutney",250,5,42,6,3],
+["Masala Dosa","1 + sambar/chutney",380,7,56,14,4],["Uttapam","1 piece",280,6,44,8,3],
+["Medu Vada","2 pieces",220,5,24,11,3],["Pav Bhaji","1 plate (2 pav)",480,10,68,18,7],
+["Chole Bhature","1 plate",650,16,84,26,10],["Samosa","1 piece",260,4,28,14,3],
+["Pakora","1 plate (100g)",290,6,26,18,4],["Maggi Noodles","1 packet cooked",380,8,52,15,3],
+["Veg Sandwich","1 sandwich",260,7,38,9,4],["Oats (cooked in milk)","1 bowl",240,9,36,6,5],
+["Peanut Butter","1 tbsp",95,4,3,8,1],["Banana","1 medium",105,1.3,27,0.4,3],
+["Apple","1 medium",95,0.5,25,0.3,4],["Mango","1 medium",150,1,35,0.5,3],
+["Papaya","1 bowl (200g)",86,1,22,0.3,3.4],["Guava","1 medium",68,2.6,14,1,5],
+["Dates","4 pieces",110,0.7,30,0.2,2.7],["Almonds","10 pieces",70,2.6,2.4,6,1.4],
+["Roasted Peanuts","30g",170,7.8,5,14.4,2.6],["Roasted Chana","30g",115,6,18,2,5],
+["Makhana (roasted)","1 bowl (25g)",90,2.4,19,0.5,1.8],["Masala Chai (with sugar)","1 cup",90,2,14,3,0],
+["Coffee (milk+sugar)","1 cup",80,2,12,2.5,0],["Sweet Lassi","1 glass",210,6,32,6,0],
+["Salted Chaas","1 glass",60,3,6,2.5,0],["Protein Bar","1 bar (60g)",230,20,22,8,4],
+["Rajma Rice Plate","1 plate",520,16,82,12,12],["Dal Rice Plate","1 plate",470,14,74,11,8],
+["Veg Thali","1 thali",750,22,105,26,12],["Sprouts Salad","1 bowl",150,9,24,1.5,6],
+["Moong Dal Chilla","2 pieces",240,11,30,8,5],["Besan Chilla","2 pieces",260,10,32,10,5],
+["Thepla","2 pieces",230,5,34,8,4],["Dhokla","4 pieces",160,6,26,4,2],
+["Lemon Rice","1 katori",240,4,42,6,2],["Curd Rice","1 katori",230,6,38,6,1],
+["Bread Slice","1 slice",75,2.5,14,1,1],["Butter","1 tsp",36,0,0,4,0],
+["Ghee","1 tsp",45,0,0,5,0],["Cooking Oil","1 tbsp",120,0,0,14,0],
+["Sugar","1 tsp",16,0,4,0,0],["Honey","1 tbsp",64,0,17,0,0],
+["Cheese Slice","1 slice",60,3.5,1,4.5,0],["Egg White","1 white",17,3.6,0.2,0.1,0],
+["Boiled Chickpeas","100g",164,9,27,2.6,7.6],["Boiled Rajma","100g",127,8.7,23,0.5,6.4],
+["Soya Chunks (dry)","50g",173,26,17,0.3,6.5],["Tofu","100g",76,8,1.9,4.8,0.3],
+["Coconut Chutney","2 tbsp",90,1,4,8,2],["Green Chutney","2 tbsp",25,1,4,0.5,1],
+["Aloo Tikki","2 pieces",280,4,38,12,4],["Bread Pakora","1 piece",290,6,34,14,3],
+["Kheer","1 katori",220,5,34,7,0.5],["Gulab Jamun","2 pieces",300,4,46,11,0.5],
+["Jalebi","100g",400,2,72,11,0],["Ice Cream","1 scoop",210,3.5,26,10,0.5]
+];
+
+const $ = id => document.getElementById(id);
+const todayStr = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+let curDate = todayStr();
+
+let S = JSON.parse(localStorage.getItem("katori_v1") || "null") || {
+  logs:{}, weights:{}, steps:{}, customFoods:[],
+  targets:{kcal:2200,protein:150,carbs:250,fat:70,fibre:30},
+  apiKey:"", model:"gemini-3.8-flash"
+};
+if(!("profile" in S)) S.profile=null;
+if(!("autoTargets" in S)) S.autoTargets=true;
+const save = () => localStorage.setItem("katori_v1", JSON.stringify(S));
+const dayLogs = d => S.logs[d] || [];
+const totals = d => dayLogs(d).reduce((a,i)=>({kcal:a.kcal+i.kcal*i.qty,protein:a.protein+i.protein*i.qty,carbs:a.carbs+i.carbs*i.qty,fat:a.fat+i.fat*i.qty,fibre:a.fibre+(i.fibre||0)*i.qty}),{kcal:0,protein:0,carbs:0,fat:0,fibre:0});
+const r0 = n => Math.round(n), r1 = n => Math.round(n*10)/10;
+
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2200); }
+
+function show(view,btn){
+  document.querySelectorAll(".view").forEach(v=>v.classList.remove("on"));
+  $("view-"+view).classList.add("on");
+  document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));
+  btn.classList.add("on");
+  if(view==="today") renderToday();
+  if(view==="search") renderSearch();
+  if(view==="history") renderHistory();
+  if(view==="settings") renderSettings();
+  window.scrollTo(0,0);
+}
+
+function shiftDate(n){
+  const d=new Date(curDate+"T12:00:00"); d.setDate(d.getDate()+n);
+  curDate=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  renderToday();
+}
+
+function renderToday(){
+  const d=new Date(curDate+"T12:00:00");
+  $("dateLabel").textContent = (curDate===todayStr()?"Today · ":"") + d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});
+  const t=totals(curDate), tg=S.targets;
+  $("kcalEaten").textContent=r0(t.kcal); $("kcalTarget").textContent=tg.kcal;
+  const left=tg.kcal-t.kcal;
+  $("kcalLeft").textContent = left>=0 ? r0(left)+" kcal remaining" : r0(-left)+" kcal over target";
+  const bar=$("kcalBar"); bar.className="bar"+(left<0?" over":"");
+  bar.firstElementChild.style.width=Math.min(100,t.kcal/tg.kcal*100)+"%";
+  $("mProtein").textContent=r0(t.protein)+"g"; $("mCarbs").textContent=r0(t.carbs)+"g";
+  $("mFat").textContent=r0(t.fat)+"g"; $("mFibre").textContent=r0(t.fibre)+"g";
+  const pLeft=tg.protein-t.protein;
+  $("proteinNote").textContent = pLeft>0 ? "🥩 "+r0(pLeft)+"g protein to go (target "+tg.protein+"g)" : "✅ Protein target smashed ("+r0(t.protein)+"g / "+tg.protein+"g)";
+  const meals=["Breakfast","Lunch","Dinner","Snacks"];
+  let html="<h2>Meals</h2>";
+  let any=false;
+  for(const m of meals){
+    const items=dayLogs(curDate).filter(i=>i.meal===m);
+    if(!items.length) continue; any=true;
+    const mk=items.reduce((a,i)=>a+i.kcal*i.qty,0);
+    html+="<h3>"+m+" · "+r0(mk)+" kcal</h3>";
+    for(const i of items){
+      html+='<div class="item"><div><div class="n">'+esc(i.name)+'</div><div class="d">'+esc(i.portion)+" × "+i.qty+" · P "+r1(i.protein*i.qty)+"g · C "+r1(i.carbs*i.qty)+"g · F "+r1(i.fat*i.qty)+'g</div></div>'
+        +'<div class="k">'+r0(i.kcal*i.qty)+' kcal</div>'
+        +'<button class="del" onclick="delItem(\''+i.id+'\')">✕</button></div>';
+    }
+  }
+  if(!any) html+='<p class="note">Nothing logged yet. Search a food or snap your plate 📸</p>';
+  $("mealsCard").innerHTML=html;
+  $("setupBanner").style.display = S.profile ? "none" : "block";
+  $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
+}
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function addItem(item,meal){
+  if(!S.logs[curDate]) S.logs[curDate]=[];
+  S.logs[curDate].push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),meal:meal||"Lunch",qty:1,...item});
+  save(); toast("Added "+item.name+" ✓");
+}
+function delItem(id){ S.logs[curDate]=dayLogs(curDate).filter(i=>i.id!==id); save(); renderToday(); }
+
+function saveStepsWeight(){
+  const st=parseInt($("stepsInput").value), w=parseFloat($("weightInput").value);
+  if(st>0) S.steps[curDate]=st;
+  if(w>0){ S.weights[curDate]=w;
+    if(S.profile){ S.profile.weight=w; if(S.autoTargets) calcTargets(S.profile); } }
+  save(); renderToday(); toast(S.profile&&S.autoTargets&&w>0 ? "Saved · targets updated for "+w+" kg ✓" : "Saved ✓");
+}
+
+/* SEARCH */
+let searchQty={};
+function allFoods(){ return [...S.customFoods.map(f=>[f.name,f.portion,f.kcal,f.protein,f.carbs,f.fat,f.fibre||0]),...FOODS]; }
+function renderSearch(){
+  const q=($("searchBox").value||"").toLowerCase().trim();
+  const list=allFoods().filter(f=>!q||f[0].toLowerCase().includes(q)).slice(0,40);
+  $("searchResults").innerHTML = list.length ? list.map((f,idx)=>{
+    const key=f[0]; const qty=searchQty[key]||1;
+    return '<div class="food"><div><div class="n" style="font-weight:600;font-size:14px">'+esc(f[0])+'</div>'
+      +'<div class="d" style="font-size:12px;color:var(--muted)">'+esc(f[1])+" · "+r0(f[2]*qty)+" kcal · P "+r1(f[3]*qty)+"g</div></div>"
+      +'<div class="qty"><button onclick="bumpQty(\''+esc(key).replace(/'/g,"\\'")+'\',-0.5)">−</button><b>'+qty+'</b>'
+      +'<button onclick="bumpQty(\''+esc(key).replace(/'/g,"\\'")+'\',0.5)">+</button>'
+      +'<button class="addbtn" onclick="addFromSearch('+idx+')">Add</button></div></div>';
+  }).join("") : '<p class="note">No match. Add it as a custom food below — it\'ll be saved for next time.</p>';
+  window._searchList=list;
+}
+function bumpQty(key,d){ searchQty[key]=Math.max(0.5,Math.min(10,(searchQty[key]||1)+d)); renderSearch(); }
+function addFromSearch(idx){
+  const f=window._searchList[idx];
+  addItem({name:f[0],portion:f[1],kcal:f[2],protein:f[3],carbs:f[4],fat:f[5],fibre:f[6],qty:searchQty[f[0]]||1},$("searchMeal").value);
+}
+function addCustom(){
+  const name=$("cfName").value.trim(); if(!name) return toast("Give it a name first");
+  const f={name,portion:$("cfPortion").value.trim()||"1 serving",
+    kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0};
+  S.customFoods.unshift(f); save();
+  addItem({...f,qty:1},$("searchMeal").value); renderSearch();
+}
+
+/* SNAP / PHOTO AI */
+let photoB64=null, photoMime="image/jpeg", snapItems=[];
+function onPhoto(e){
+  const file=e.target.files[0]; if(!file) return;
+  const img=new Image();
+  img.onload=()=>{
+    const scale=Math.min(1,1024/Math.max(img.width,img.height));
+    const c=document.createElement("canvas");
+    c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    const url=c.toDataURL("image/jpeg",0.82);
+    photoB64=url.split(",")[1]; photoMime="image/jpeg";
+    const p=$("photoPreview"); p.src=url; p.style.display="block";
+    $("analyzeBtn").disabled=false; $("snapStatus").textContent="Photo ready. Hit Analyse.";
+    $("snapResults").innerHTML=""; snapItems=[];
+  };
+  img.src=URL.createObjectURL(file);
+}
+async function analyzePhoto(){
+  if(!S.apiKey){ toast("Add your free Gemini key in Settings first"); return; }
+  if(!photoB64) return;
+  const btn=$("analyzeBtn"); btn.disabled=true; btn.textContent="Analysing…";
+  $("snapStatus").textContent="Identifying items and estimating portions…";
+  const prompt=`You are a nutrition estimator specialising in Indian household food. Analyse this meal photo.
+Identify EVERY distinct food item visible (e.g. dal, sabzi, rice, roti count, salad, curd, sweet).
+For each item estimate the portion AS SERVED using Indian household units (katori, roti count, ladle, glass, plate) plus approximate grams,
+and estimate calories and macros for that portion as served, including typical home cooking oil/ghee.
+Be realistic, not optimistic. If unsure about an item, include it with lower confidence.
+Reply with ONLY valid JSON, no markdown, in exactly this shape:
+{"items":[{"name":"Dal Tadka","portion":"1 katori (~180g)","kcal":170,"protein":8,"carbs":20,"fat":6,"fibre":5,"confidence":"high"}]}
+confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
+  try{
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(S.model)+":generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:photoMime,data:photoB64}}]}],
+        generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+    });
+    const data=await res.json();
+    if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+    const text=data.candidates[0].content.parts.map(p=>p.text||"").join("");
+    const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+    snapItems=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
+      protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,confidence:i.confidence||"medium",qty:1}));
+    if(!snapItems.length) throw new Error("No food recognised — try a clearer, top-down photo.");
+    $("snapStatus").textContent="Check the items, fix quantities, then save:";
+    renderSnap();
+  }catch(err){
+    $("snapStatus").textContent="⚠️ "+err.message;
+  }finally{ btn.disabled=false; btn.textContent="Analyse photo"; }
+}
+function renderSnap(){
+  const tot=snapItems.reduce((a,i)=>a+i.kcal*i.qty,0);
+  $("snapResults").innerHTML = snapItems.map((i,idx)=>
+    '<div class="food"><div><div style="font-weight:600;font-size:14px">'+esc(i.name)+' <span class="conf">'+esc(i.confidence)+'</span></div>'
+    +'<div style="font-size:12px;color:var(--muted)">'+esc(i.portion)+" · "+r0(i.kcal*i.qty)+" kcal · P "+r1(i.protein*i.qty)+"g · C "+r1(i.carbs*i.qty)+"g · F "+r1(i.fat*i.qty)+'g</div></div>'
+    +'<div class="qty"><button onclick="bumpSnap('+idx+',-0.5)">−</button><b>'+i.qty+'</b>'
+    +'<button onclick="bumpSnap('+idx+',0.5)">+</button>'
+    +'<button class="del" onclick="snapItems.splice('+idx+',1);renderSnap()">✕</button></div></div>'
+  ).join("")
+  +'<div style="height:10px"></div><button class="btn accent" onclick="saveSnap()">Save meal · '+r0(tot)+' kcal</button>';
+}
+function bumpSnap(idx,d){ snapItems[idx].qty=Math.max(0.5,Math.min(10,snapItems[idx].qty+d)); renderSnap(); }
+function saveSnap(){
+  const meal=$("snapMeal").value;
+  snapItems.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,qty:i.qty},meal));
+  snapItems=[]; $("snapResults").innerHTML=""; $("snapStatus").textContent="";
+  show("today",document.querySelector('nav button[data-view="today"]'));
+}
+
+/* HISTORY */
+function renderHistory(){
+  let html="";
+  for(let n=0;n<14;n++){
+    const d=new Date(); d.setDate(d.getDate()-n);
+    const ds=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+    const t=totals(ds);
+    html+='<div class="hist"><span>'+d.toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"})+'</span>'
+      +'<span><b>'+r0(t.kcal)+'</b> kcal · P '+r0(t.protein)+'g'+(S.steps[ds]?" · 👣 "+S.steps[ds].toLocaleString("en-IN"):"")+'</span></div>';
+  }
+  $("historyList").innerHTML=html;
+  const ws=Object.keys(S.weights).sort().reverse().slice(0,14);
+  if(ws.length){
+    const vals=ws.map(k=>S.weights[k]);
+    const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+    $("weightList").innerHTML='<p class="note">Latest: <b>'+vals[0]+' kg</b> · average of last '+vals.length+' weigh-ins: <b>'+r1(avg)+' kg</b></p>'
+      +ws.map(k=>'<div class="hist"><span>'+k+'</span><b>'+S.weights[k]+' kg</b></div>').join("");
+  }
+}
+
+/* PROFILE & AUTO TARGETS (Mifflin-St Jeor) */
+function calcTargets(p){
+  const bmr = 10*p.weight + 6.25*p.height - 5*p.age + (p.sex==="female" ? -161 : 5);
+  const tdee = bmr * p.activity;
+  const adj = {cut:{slow:-300,moderate:-500,fast:-750},
+               maintain:{slow:0,moderate:0,fast:0},
+               bulk:{slow:200,moderate:300,fast:450}}[p.goal][p.pace];
+  let kcal = Math.max(1200, Math.round((tdee+adj)/10)*10);
+  const protein = Math.round(p.weight * p.proteinPerKg);
+  const fat = Math.round(p.weight * 0.9);
+  const carbs = Math.max(50, Math.round((kcal - protein*4 - fat*9)/4));
+  const fibre = Math.round(kcal/1000*14);
+  S.targets = {kcal, protein, carbs, fat, fibre};
+  return {bmr:Math.round(bmr), tdee:Math.round(tdee), kcal, protein, carbs, fat, fibre};
+}
+function saveProfile(announce){
+  const p = { sex:$("pSex").value, age:+$("pAge").value, height:+$("pHeight").value,
+    weight:+$("pWeight").value, activity:+$("pActivity").value, goal:$("pGoal").value,
+    pace:$("pPace").value, proteinPerKg:+$("pProteinPerKg").value };
+  if(!(p.age>5&&p.age<100&&p.height>100&&p.height<250&&p.weight>25&&p.weight<350))
+    return toast("Check age, height and weight values");
+  S.profile=p; S.autoTargets=$("pAuto").checked;
+  const r=calcTargets(p); save(); renderSettings();
+  $("profileResult").innerHTML="BMR <b>"+r.bmr+"</b> kcal · maintenance (TDEE) <b>"+r.tdee+
+    "</b> kcal → your target <b>"+r.kcal+" kcal</b>, protein <b>"+r.protein+"g</b>, carbs <b>"+r.carbs+"g</b>, fat <b>"+r.fat+"g</b>.";
+  if(announce) toast("Targets set: "+r.kcal+" kcal · "+r.protein+"g protein ✓");
+}
+
+/* SETTINGS */
+function renderSettings(){
+  if(S.profile){ const p=S.profile;
+    $("pSex").value=p.sex; $("pAge").value=p.age; $("pHeight").value=p.height;
+    $("pWeight").value=p.weight; $("pActivity").value=String(p.activity);
+    $("pGoal").value=p.goal; $("pPace").value=p.pace; $("pProteinPerKg").value=String(p.proteinPerKg);
+  }
+  $("pAuto").checked = S.autoTargets!==false;
+  $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
+  $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
+  $("apiKey").value=S.apiKey; $("apiModel").value=S.model;
+}
+function saveTargets(){
+  S.targets={kcal:+$("tKcal").value||2200,protein:+$("tProtein").value||150,carbs:+$("tCarbs").value||250,fat:+$("tFat").value||70,fibre:+$("tFibre").value||30};
+  save(); toast("Targets saved ✓");
+}
+function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"gemini-3.8-flash"; save(); toast("Key saved on this phone ✓"); }
+function exportData(){
+  const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
+}
+function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
+
+renderToday();
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
