@@ -522,7 +522,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.2 · Cloudflare License Auto-Agree</p>
+      <p class="note">Katori v3.5.3 · JSON Repair for Weak Models</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1469,8 +1469,16 @@ async function aiVision(prompt,b64,mime){
   const errors=[];
   for(const pr of PROVIDERS){
     if(!pr.key())continue;
-    try{ return await callOpenAICompat(pr,prompt,b64,mime,45000,true); }
-    catch(e){ errors.push(e.message); }
+    try{
+      const raw=await callOpenAICompat(pr,prompt,b64,mime,45000,true);
+      try{ extractJSON(raw); return raw; }catch(_){
+        const fixed=await callOpenAICompat(pr,
+          "Convert this food analysis into ONLY valid JSON, no other text. Schema: {\"items\":[{\"name\":string,\"portion\":string,\"grams\":number,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"fibre\":number,\"sugar\":number,\"sodium\":number,\"potassium\":number,\"confidence\":\"high|medium|low\"}],\"complexity\":\"simple|complex\"} Estimate any missing numbers sensibly for Indian home food. Analysis:\n"+raw.slice(0,3000),
+          null,null,45000,true);
+        extractJSON(fixed); return fixed;
+      }
+    }
+    catch(e){ errors.push(pr.name+": "+e.message); }
   }
   if(S.apiKey){
     const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
