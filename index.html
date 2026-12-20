@@ -223,8 +223,8 @@ body.dark .btn.ghost{background:transparent}
       <h2>✨ Glow — skin &amp; hair <span style="color:var(--muted);font-size:13px;font-weight:700" id="glowLabel"></span></h2>
       <div id="uvBody" style="background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;margin:7px 0">
         <b style="font-size:14.5px">☀️ Sunscreen check</b>
-        <p class="note" style="margin:5px 0 0" id="uvText">Tap to check UV at your location.</p>
-        <button class="btn ghost" style="margin-top:9px" onclick="checkUV(true)">📍 Check UV index</button>
+        <p class="note" style="margin:5px 0 0" id="uvText">Checking UV at your location…</p>
+        <button class="btn ghost" style="margin-top:9px" onclick="checkUV(true)">↻ Refresh UV</button>
       </div>
       <div id="glowList"></div>
       <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Defaults for now — tell Jhaantu your products to personalise.</p>
@@ -811,7 +811,7 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater(); renderSupplements(); renderGlow(); renderBalance(); renderSleep(); renderBackupBanner(); maybeAutoDriveBackup();
+  renderWater(); renderSupplements(); renderGlow(); autoUV(); renderBalance(); renderSleep(); renderBackupBanner(); maybeAutoDriveBackup();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -2085,6 +2085,16 @@ async function fetchUV(lat,lon){
   const a=uvAdvice(uv);
   $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b><br>Peak today: UV "+peak.toFixed(1)+" around "+peakHour+". Checked "+now.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".";
   S.lastUV={uv:uv,at:Date.now()}; save();
+}
+let _uvAutoDone=false;
+function autoUV(){
+  if(_uvAutoDone)return; _uvAutoDone=true;
+  if(S.lastUV&&Date.now()-S.lastUV.at<3600000){
+    const a=uvAdvice(S.lastUV.uv);
+    $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b>";
+  }
+  if(S.geo){ fetchUV(S.geo.lat,S.geo.lon).catch(()=>checkUV(false)); }
+  else checkUV(false);
 }
 function checkUV(manual){
   const el=$("uvText");
