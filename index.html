@@ -227,7 +227,7 @@ body.dark .btn.ghost{background:transparent}
         <button class="btn ghost" style="margin-top:9px" onclick="checkUV(true)">↻ Refresh UV</button>
       </div>
       <div id="glowList"></div>
-      <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Defaults for now — tell Jhaantu your products to personalise.</p>
+      <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Your routine: AM cleanse + moisturise + sunscreen if UV high · PM cleanse + moisturise · serum 4x/week · oil Saturday.</p>
     </div>
     <div class="card">
       <h2>💊 Supplements <span style="color:var(--muted);font-size:13px;font-weight:700" id="suppLabel"></span></h2>
@@ -2037,23 +2037,23 @@ function toggleSupplement(id){
 
 /* GLOW: SKIN, HAIR, UV */
 const GLOW_DEFAULTS=[
- {id:"am_cleanse",group:"🌅 AM skin",name:"Cleanser / face wash"},
- {id:"am_moist",group:"🌅 AM skin",name:"Moisturiser"},
- {id:"am_spf",group:"🌅 AM skin",name:"Sunscreen (if UV says yes)"},
- {id:"pm_cleanse",group:"🌙 PM skin",name:"Cleanser"},
- {id:"pm_active",group:"🌙 PM skin",name:"Treatment / active (tonight's)"},
- {id:"pm_moist",group:"🌙 PM skin",name:"Moisturiser"},
- {id:"hair_wash",group:"💇 Hair",name:"Hair wash (scheduled days)"},
- {id:"hair_oil",group:"💇 Hair",name:"Hair oil / mask"},
- {id:"hair_serum",group:"💇 Hair",name:"Leave-in / serum"}
+ {id:"am_cleanse",group:"🌅 AM skin",name:"Cleanse"},
+ {id:"am_moist",group:"🌅 AM skin",name:"Moisturise"},
+ {id:"am_spf",group:"🌅 AM skin",name:"Sunscreen (only if UV is high)"},
+ {id:"pm_cleanse",group:"🌙 PM skin",name:"Cleanse"},
+ {id:"pm_moist",group:"🌙 PM skin",name:"Moisturise"},
+ {id:"hair_serum",group:"💇 Hair",name:"Hair serum",days:[1,3,5,0]},
+ {id:"hair_oil",group:"💇 Hair",name:"Oil hair (Saturday)",days:[6]}
 ];
 function renderGlow(){
   if(!S.glowTaken)S.glowTaken={};
   const taken=S.glowTaken[curDate]||{};
-  const done=GLOW_DEFAULTS.filter(x=>taken[x.id]).length;
-  $("glowLabel").textContent=done+"/"+GLOW_DEFAULTS.length+" done";
+  const dow=new Date(curDate+"T12:00:00").getDay();
+  const todays=GLOW_DEFAULTS.filter(x=>!x.days||x.days.includes(dow));
+  const done=todays.filter(x=>taken[x.id]).length;
+  $("glowLabel").textContent=done+"/"+todays.length+" done";
   let lastGroup="";
-  $("glowList").innerHTML=GLOW_DEFAULTS.map(x=>{
+  $("glowList").innerHTML=todays.map(x=>{
     const head=x.group!==lastGroup?'<p class="note" style="margin:11px 0 2px;font-weight:800;color:var(--ink)">'+x.group+'</p>':"";
     lastGroup=x.group;
     return head+'<button onclick="toggleGlow(\''+x.id+'\')" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(taken[x.id]?"var(--green3)":"var(--surface2)")+';border:1.5px solid '+(taken[x.id]?"var(--green)":"var(--line)")+';border-radius:14px;padding:12px 14px;margin:6px 0;cursor:pointer;font-family:inherit;text-align:left">'
