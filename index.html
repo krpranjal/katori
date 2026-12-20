@@ -396,7 +396,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.6 · Voice Coach</p>
+      <p class="note">Katori v2.6.1 · Camera Fix</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -855,6 +855,8 @@ function pickPhotoSource(camera){
   const input=$(photoTargetInput); if(!input) return;
   if(camera) input.setAttribute("capture","environment");
   else input.removeAttribute("capture");
+  if(window.KatoriNative && KatoriNative.setPhotoSource)
+    KatoriNative.setPhotoSource(camera?"camera":"gallery");
   input.value="";
   input.click();
 }
