@@ -239,7 +239,13 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
       <label>Gemini API key</label>
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
       <label>Model</label>
-      <input type="text" id="apiModel">
+      <select id="apiModel">
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash — recommended for food photos (fast, ~$0.50/mo)</option>
+        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — newer, free tier (~$1/mo)</option>
+        <option value="gemini-4-neon">Gemini 4 Neon — stronger reasoning (~$2/mo)</option>
+        <option value="gemini-4-carbon">Gemini 4 Carbon — flagship, max reasoning (~$3/mo)</option>
+      </select>
+      <p class="note">Costs assume ~4 meal photos/day. Flash measured best for dietary estimation in independent benchmarks; Carbon reasons harder on complex thalis but is slower.</p>
       <button class="btn" onclick="saveApi()">Save key</button>
     </div>
     <div class="card">
@@ -560,7 +566,12 @@ function renderSettings(){
   $("pAuto").checked = S.autoTargets!==false;
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
-  $("apiKey").value=S.apiKey; $("apiModel").value=S.model;
+  $("apiKey").value=S.apiKey;
+  const sel=$("apiModel");
+  if(![...sel.options].some(o=>o.value===S.model)){
+    const o=document.createElement("option"); o.value=S.model; o.textContent=S.model; sel.appendChild(o);
+  }
+  sel.value=S.model;
 }
 function saveTargets(){
   S.targets={kcal:+$("tKcal").value||2200,protein:+$("tProtein").value||150,carbs:+$("tCarbs").value||250,fat:+$("tFat").value||70,fibre:+$("tFibre").value||30};
