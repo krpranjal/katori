@@ -2098,7 +2098,15 @@ async function fetchUV(lat,lon){
   let idx=times.indexOf(key); if(idx<0)idx=Math.min(now.getHours(),uvs.length-1);
   const uv=uvs[idx]||0, peak=Math.max.apply(null,uvs), peakHour=times[uvs.indexOf(peak)].slice(11,16);
   const a=uvAdvice(uv);
-  $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b><br>Peak today: UV "+peak.toFixed(1)+" around "+peakHour+". Checked "+now.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".";
+  let place="";
+  try{
+    const gr=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+lat+"&longitude="+lon+"&localityLanguage=en");
+    const g=await gr.json();
+    place=[g.locality||g.city,g.principalSubdivision].filter(Boolean).join(", ");
+  }catch(e){}
+  $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b><br>Peak today: UV "+peak.toFixed(1)+" around "+peakHour+"."
+    +"<br>📍 "+(place?esc(place)+" · ":"")+lat.toFixed(3)+", "+lon.toFixed(3)
+    +" · Checked "+now.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".";
   S.lastUV={uv:uv,at:Date.now()}; save();
 }
 let _uvAutoDone=false;
