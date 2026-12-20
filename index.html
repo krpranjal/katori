@@ -522,7 +522,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.4 · JSON Repair on Photo Path</p>
+      <p class="note">Katori v3.5.5 · Accuracy Order + Piece Counting</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1374,14 +1374,14 @@ const PROVIDERS=[
  {id:"bedrock",name:"Amazon Bedrock Nova",
   url:()=>"https://bedrock-runtime."+(S.bedrockRegion||"us-east-1")+".amazonaws.com/openai/v1/chat/completions",
   model:()=>S.bedrockModel||"us.amazon.nova-2-lite-v1:0",key:()=>S.bedrockKey||""},
- {id:"cloudflare",name:"Cloudflare Workers AI",
-  url:()=>"https://api.cloudflare.com/client/v4/accounts/"+(S.cfAccount||"")+"/ai/v1/chat/completions",
-  model:"@cf/meta/llama-3.2-11b-vision-instruct",key:()=>S.cfToken&&S.cfAccount?S.cfToken:""},
  {id:"azure",name:"Azure OpenAI (student credit)",
   url:()=>"https://"+(S.azureResource||"")+".openai.azure.com/openai/v1/chat/completions",
   model:()=>S.azureModel||"gpt-4o-mini",key:()=>S.azureKey&&S.azureResource?S.azureKey:""},
  {id:"nvidia",name:"NVIDIA Nemotron VL",url:"https://integrate.api.nvidia.com/v1/chat/completions",
   model:"nvidia/nemotron-3.5-super-vl-120b-a12b",key:()=>S.nvidiaKey},
+ {id:"cloudflare",name:"Cloudflare Workers AI",
+  url:()=>"https://api.cloudflare.com/client/v4/accounts/"+(S.cfAccount||"")+"/ai/v1/chat/completions",
+  model:"@cf/meta/llama-3.2-11b-vision-instruct",key:()=>S.cfToken&&S.cfAccount?S.cfToken:""},
  {id:"openrouter",name:"OpenRouter Gemma 4",url:"https://openrouter.ai/api/v1/chat/completions",
   model:"google/gemma-4-31b-it:free",key:()=>S.openrouterKey},
  {id:"openrouter2",name:"OpenRouter Nemotron VL",url:"https://openrouter.ai/api/v1/chat/completions",
@@ -1677,7 +1677,7 @@ Use scale cues: a standard thali plate is ~27cm, a katori holds ~150-180ml, a ro
 Count discrete pieces (rotis, idlis, eggs, pieces of paneer/chicken) individually.
 For each item estimate the portion AS SERVED using Indian household units (katori, roti count, ladle, glass, plate) plus approximate grams,
 and estimate calories and macros for that portion as served, including typical home cooking oil/ghee (look for oil sheen on curries).
-Be realistic, not optimistic. If unsure about an item, include it with lower confidence rather than omitting it. Also estimate sugar (g, natural + added) and sodium (mg) per item: mess/restaurant curries and dal are salty, typically 450-650mg sodium per katori; plain rice/roti are near 0; pickle/papad/namkeen are very high. Also estimate potassium (mg) per item: dal/rajma/banana/curd are rich (350-550mg), plain staples low.` +
+Count discrete pieces (appe, idli, roti, eggs, pieces) one by one before answering; state the exact count in the portion. Double-check the count against the photo. Be realistic, not optimistic. If unsure about an item, include it with lower confidence rather than omitting it. Also estimate sugar (g, natural + added) and sodium (mg) per item: mess/restaurant curries and dal are salty, typically 450-650mg sodium per katori; plain rice/roti are near 0; pickle/papad/namkeen are very high. Also estimate potassium (mg) per item: dal/rajma/banana/curd are rich (350-550mg), plain staples low.` +
   (hint ? `
 The eater adds this context the photo cannot show: "${hint}". Factor it into your estimates.` : "") +
   (weight>0 ? `
