@@ -241,7 +241,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Photo AI (Gemini)</h2>
-      <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo.</p>
+      <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
       <label>Gemini API key</label>
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
       <label>Model</label>
@@ -259,7 +259,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.5 · Model Council edition</p>
+      <p class="note">Katori v1.2.6 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -469,7 +469,7 @@ function onPhoto(e){
   };
   img.src=URL.createObjectURL(file);
 }
-const FLASH="gemini-3.8-flash", CARBON="gemini-4-carbon";
+const FLASH="gemini-3.8-flash", CARBON="gemini-4-carbon", HYDROGEN="gemini-4-hydrogen";
 function mealPrompt(extra){
   const hint=($("snapHint").value||"").trim();
   const weight=parseFloat($("snapWeight").value);
@@ -521,7 +521,7 @@ async function callGeminiOnce(model, prompt, timeoutMs){
 }
 async function callGemini(model, prompt){
   const timeoutMs = model===CARBON ? 60000 : 45000;
-  const label = model===CARBON ? "⚖️ Carbon is verifying every item" : "⚡ Flash is looking at your meal";
+  const label = model===CARBON ? "⚖️ Carbon is verifying every item" : model===HYDROGEN ? "⚖️ Hydrogen is verifying every item" : "⚡ Flash is looking at your meal";
   const t0=Date.now();
   const tick=setInterval(()=>{
     const secs=Math.round((Date.now()-t0)/1000);
@@ -588,20 +588,36 @@ async function analyzePhoto(){
         snapItems=first.items;
         window._councilNote="⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
       } else {
-        $("snapStatus").textContent="⚖️ Council called: "+reason+". Carbon is verifying every item…";
+        const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
+        const verifyPrompt=mealPrompt(
+          "\nA faster model drafted this estimate: "+draft+
+          "\nIndependently re-examine the photo. Correct any missed items, wrong identifications and portion errors. Do not simply copy the draft; your final numbers must be your own best estimate.");
+        // Carbon is paid-tier only. Until prepay balance > 0, Hydrogen (free tier) sits on the council.
+        const carbonBlocked = S.carbonBlockedUntil && Date.now()<S.carbonBlockedUntil;
+        let verifier = carbonBlocked ? HYDROGEN : CARBON;
+        let verifierName = carbonBlocked ? "Hydrogen" : "Carbon";
+        $("snapStatus").textContent="⚖️ Council called: "+reason+". "+verifierName+" is verifying every item…";
         try{
-          const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
-          const second=await callGemini(CARBON, mealPrompt(
-            "\nA faster model drafted this estimate: "+draft+
-            "\nIndependently re-examine the photo. Correct any missed items, wrong identifications and portion errors. Do not simply copy the draft; your final numbers must be your own best estimate."));
+          let second;
+          try{
+            second=await callGemini(verifier, verifyPrompt);
+          }catch(verr){
+            if(verifier===CARBON && /prepay|credits|billing|quota|paid|permission|not.*available|HTTP 40[023]/i.test(verr.message)){
+              S.carbonBlockedUntil=Date.now()+24*3600*1000; save();
+              verifier=HYDROGEN; verifierName="Hydrogen";
+              $("snapStatus").textContent="⚖️ Carbon needs a paid balance — Hydrogen is verifying instead…";
+              second=await callGemini(HYDROGEN, verifyPrompt);
+            } else throw verr;
+          }
           const t1=first.items.reduce((a,i)=>a+i.kcal,0), t2=second.items.reduce((a,i)=>a+i.kcal,0);
           const diff=t1>0?Math.abs(t2-t1)/t1*100:0;
           snapItems=second.items;
-          window._councilNote="⚖️ Council verdict ("+reason+"): Flash estimated "+r0(t1)+" kcal, Carbon verified "+r0(t2)+" kcal"+
+          window._councilNote="⚖️ Council verdict ("+reason+"): Flash estimated "+r0(t1)+" kcal, "+verifierName+" verified "+r0(t2)+" kcal"+
+            (verifierName==="Hydrogen" ? " (Carbon joins the council once your prepay balance is above ₹0)." : "")+
             (diff>=20 ? " — models disagreed by "+r0(diff)+"%, so double-check quantities before saving." : " — models broadly agree. ✅");
-        }catch(carbonErr){
+        }catch(verr){
           snapItems=first.items;
-          window._councilNote="⚠️ Carbon verification unavailable ("+carbonErr.message+"). Showing Flash's estimate — check quantities carefully.";
+          window._councilNote="⚠️ Council verification unavailable ("+verr.message+"). Showing Flash's estimate — check quantities carefully.";
         }
       }
     }
@@ -794,7 +810,7 @@ function saveTargets(){
   const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
   save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
-function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
+function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
