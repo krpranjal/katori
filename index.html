@@ -138,6 +138,7 @@ body.dark .btn.ghost{background:transparent}
 .daychips label{display:flex;align-items:center;gap:5px;background:#f7faf7;border:1.5px solid var(--line);border-radius:99px;padding:8px 12px;font-size:13px;color:var(--ink);cursor:pointer}
 @media (min-width:700px){main,header{max-width:640px}}
 </style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
 <header>
@@ -434,6 +435,28 @@ body.dark .btn.ghost{background:transparent}
       <p class="note" style="margin:10px 0 0">Notifications need the Katori APK and notification permission. Protein reminder uses your latest synced numbers.</p>
     </div>
     <div class="card">
+      <h2>☁️ Google Drive auto-backup</h2>
+      <p class="note" style="margin:0 0 10px" id="driveStatus">Not connected. One-time setup below, then Katori backs up automatically every day on Wi-Fi — no manual export.</p>
+      <label>Google OAuth Client ID (one-time setup)</label>
+      <input type="text" id="driveClientId" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+      <div class="row" style="margin-top:10px">
+        <button class="btn accent" onclick="connectDrive()">Connect Google Drive</button>
+        <button class="btn" onclick="backupToDrive(true)">Backup now</button>
+      </div>
+      <button class="btn ghost" style="margin-top:9px" onclick="restoreFromDrive()">Restore from Drive</button>
+      <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:11px 0 2px"><input type="checkbox" id="driveAuto" style="width:20px;height:20px" checked> Auto-backup daily when on Wi-Fi</label>
+      <details style="margin-top:10px"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">One-time setup (5 minutes, free)</summary>
+        <p class="note" style="margin:9px 0 0;line-height:1.65">
+        1. Open <b>console.cloud.google.com</b> → your existing project (same as Gemini key)<br>
+        2. APIs &amp; Services → Library → enable <b>Google Drive API</b><br>
+        3. APIs &amp; Services → OAuth consent screen → External → app name Katori → add your email as test user<br>
+        4. Credentials → Create credentials → OAuth client ID → <b>Web application</b><br>
+        5. Authorized JavaScript origins: <b>https://krpranjal.github.io</b><br>
+        6. Copy the Client ID, paste above, tap Connect.<br>
+        Backup file <b>katori-backup.json</b> appears in your Drive. Only Katori can see files it creates.</p>
+      </details>
+    </div>
+    <div class="card">
       <h2>Photo AI (Gemini)</h2>
       <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
       <label>Gemini API key</label>
@@ -453,7 +476,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.1 · Sleep, Backup, Weekly Report</p>
+      <p class="note">Katori v3.2 · Drive Auto-Backup</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -732,7 +755,7 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater(); renderSupplements(); renderBalance(); renderSleep(); renderBackupBanner();
+  renderWater(); renderSupplements(); renderBalance(); renderSleep(); renderBackupBanner(); maybeAutoDriveBackup();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -1923,6 +1946,112 @@ async function generateWeeklyReport(){
   }
 }
 
+
+/* GOOGLE DRIVE AUTO-BACKUP */
+let driveToken=null, driveTokenExpiry=0, driveTokenClient=null;
+function driveStatus(msg){ const el=$("driveStatus"); if(el)el.textContent=msg; }
+function initDriveClient(){
+  const cid=(S.driveClientId||"").trim();
+  if(!cid || !window.google || !google.accounts) return false;
+  driveTokenClient=google.accounts.oauth2.initTokenClient({
+    client_id:cid,
+    scope:"https://www.googleapis.com/auth/drive.file",
+    callback:(resp)=>{
+      if(resp.error){ driveStatus("Drive connect failed: "+resp.error); return; }
+      driveToken=resp.access_token;
+      driveTokenExpiry=Date.now()+(resp.expires_in-60)*1000;
+      S.driveConnected=true; save();
+      driveStatus("✅ Connected. Auto-backup on Wi-Fi is active.");
+      if(window._driveAfterAuth){ const fn=window._driveAfterAuth; window._driveAfterAuth=null; fn(); }
+    }
+  });
+  return true;
+}
+function connectDrive(){
+  const cid=$("driveClientId").value.trim();
+  if(!cid){ toast("Paste your Google OAuth Client ID first (setup steps below)"); return; }
+  S.driveClientId=cid; S.driveAuto=$("driveAuto").checked; save();
+  if(!initDriveClient()){ toast("Google sign-in still loading — try again in 5 seconds"); return; }
+  window._driveAfterAuth=()=>backupToDrive(true);
+  driveTokenClient.requestAccessToken({prompt:"consent"});
+}
+function ensureDriveToken(after){
+  if(driveToken && Date.now()<driveTokenExpiry){ after(); return; }
+  if(!initDriveClient()){ toast("Connect Google Drive in Settings first"); return; }
+  window._driveAfterAuth=after;
+  driveTokenClient.requestAccessToken({prompt:""});
+}
+async function driveFindBackup(){
+  const q=encodeURIComponent("name='katori-backup.json' and trashed=false");
+  const r=await fetch("https://www.googleapis.com/drive/v3/files?q="+q+"&fields=files(id,modifiedTime)",
+    {headers:{Authorization:"Bearer "+driveToken}});
+  if(!r.ok) throw new Error("Drive list failed ("+r.status+")");
+  const j=await r.json();
+  return j.files && j.files[0] ? j.files[0].id : null;
+}
+async function backupToDrive(manual){
+  if(!S.driveConnected && manual){ toast("Connect Google Drive first"); return; }
+  ensureDriveToken(async()=>{
+    try{
+      if(manual)toast("☁️ Backing up to Drive…");
+      const content=JSON.stringify(S);
+      const existing=await driveFindBackup();
+      let r;
+      if(existing){
+        r=await fetch("https://www.googleapis.com/upload/drive/v3/files/"+existing+"?uploadType=media",
+          {method:"PATCH",headers:{Authorization:"Bearer "+driveToken,"Content-Type":"application/json"},body:content});
+      }else{
+        const boundary="katori"+Date.now();
+        const body="--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+          +JSON.stringify({name:"katori-backup.json",mimeType:"application/json"})
+          +"\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n"+content+"\r\n--"+boundary+"--";
+        r=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+          {method:"POST",headers:{Authorization:"Bearer "+driveToken,"Content-Type":"multipart/related; boundary="+boundary},body});
+      }
+      if(!r.ok) throw new Error("Upload failed ("+r.status+")");
+      S.lastBackup=Date.now(); S.lastDriveBackup=Date.now(); save(); renderBackupBanner();
+      driveStatus("✅ Backed up to Google Drive · "+new Date().toLocaleString("en-IN"));
+      if(manual)toast("☁️ Backup saved to Google Drive ✓");
+    }catch(e){
+      driveStatus("⚠️ Backup failed: "+e.message);
+      if(manual)toast("Backup failed: "+e.message);
+    }
+  });
+}
+async function restoreFromDrive(){
+  if(!confirm("Restore from Google Drive? This replaces current Katori data on this phone."))return;
+  ensureDriveToken(async()=>{
+    try{
+      const id=await driveFindBackup();
+      if(!id){ toast("No katori-backup.json found in Drive yet"); return; }
+      const r=await fetch("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media",
+        {headers:{Authorization:"Bearer "+driveToken}});
+      if(!r.ok) throw new Error("Download failed ("+r.status+")");
+      const data=await r.json();
+      if(!data.logs) throw new Error("Backup file looks invalid");
+      S=data; save(); location.reload();
+    }catch(e){ toast("Restore failed: "+e.message); }
+  });
+}
+function maybeAutoDriveBackup(){
+  if(!S.driveConnected || S.driveAuto===false) return;
+  const conn=navigator.connection;
+  const onWifi=!conn || !conn.type || conn.type==="wifi" || conn.type==="ethernet";
+  const due=!S.lastDriveBackup || (Date.now()-S.lastDriveBackup)>20*3600*1000;
+  if(onWifi && due && driveToken && Date.now()<driveTokenExpiry){
+    backupToDrive(false);
+  }else if(onWifi && due){
+    driveStatus("☁️ Drive connected — tap Backup now once to refresh Google sign-in, then auto-backup resumes.");
+  }
+}
+function renderDriveSettings(){
+  if($("driveClientId"))$("driveClientId").value=S.driveClientId||"";
+  if($("driveAuto"))$("driveAuto").checked=S.driveAuto!==false;
+  if(S.driveConnected){
+    driveStatus("✅ Connected"+(S.lastDriveBackup?" · last backup "+new Date(S.lastDriveBackup).toLocaleString("en-IN"):"")+". Auto-backup daily on Wi-Fi.");
+  }
+}
+
 /* INSIGHTS PACK */
 function effectiveTargets(dateStr){
   const tg={...S.targets};
@@ -2072,7 +2201,7 @@ function renderSettings(){
     $("pGoal").value=p.goal; $("pPace").value=p.pace; $("pProteinPerKg").value=String(p.proteinPerKg);
   }
   $("pAuto").checked = S.autoTargets!==false;
-  renderMealGoalSettings(); renderReminderSettings();
+  renderMealGoalSettings(); renderReminderSettings(); renderDriveSettings();
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
