@@ -481,7 +481,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.3 · Multi-Provider AI (NVIDIA + OpenRouter + Gemini)</p>
+      <p class="note">Katori v3.3.1 · Multi-Provider AI (NVIDIA + OpenRouter + Gemini)</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1231,7 +1231,7 @@ function stopSpeaking(){
 
 async function coachAsk(kind){
   const out=$("coachOut");
-  if(!S.apiKey){ out.innerHTML='<p class="note" style="margin-top:10px">Add your free Gemini key in Settings → Photo AI and the coach wakes up.</p>'; return; }
+  if(!S.apiKey && !S.nvidiaKey && !S.openrouterKey){ out.innerHTML='<p class="note" style="margin-top:10px">Add an AI key in Settings → Photo AI (NVIDIA recommended) and the coach wakes up.</p>'; return; }
   const t=totals(curDate), tg=effectiveTargets(curDate);
   const eaten=dayLogs(curDate).map(i=>i.name+" ("+r0(i.kcal*i.qty)+" kcal)").join(", ")||"nothing yet";
   const hr=new Date().getHours();
@@ -1450,7 +1450,7 @@ async function _oldCallGeminiText(prompt){
 }
 async function resolveVoice(items){
   const unknown=items.filter(i=>!i.food);
-  if(!unknown.length||!S.apiKey){ showVoicePreview(items); return; }
+  if(!unknown.length||(!S.apiKey && !S.nvidiaKey && !S.openrouterKey)){ showVoicePreview(items); return; }
   showVoicePreview(items);
   $("voicePreview").insertAdjacentHTML("afterbegin",
     '<p class="note">🤖 '+unknown.length+' item'+(unknown.length>1?'s':'')+' not in the list — asking Flash to estimate (one small text call)…</p>');
@@ -1696,7 +1696,7 @@ function needsCouncil(result){
   return null;
 }
 async function analyzePhoto(){
-  if(!S.apiKey){ toast("Add your Gemini key in Settings first"); return; }
+  if(!S.apiKey && !S.nvidiaKey && !S.openrouterKey){ toast("Add an AI key in Settings first (NVIDIA recommended)"); return; }
   if(!photoB64) return;
   const btn=$("analyzeBtn"); btn.disabled=true; btn.textContent="Analysing…";
   window._councilNote="";
@@ -1709,10 +1709,12 @@ async function analyzePhoto(){
     } else {
       $("snapStatus").textContent="⚡ Flash is looking at your meal…";
       const first=await callGemini(FLASH, mealPrompt());
-      const reason=needsCouncil(first);
+      const reason=first.provider?null:needsCouncil(first);
       if(!reason){
         snapItems=first.items;
-        window._councilNote="⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
+        window._councilNote=first.provider
+          ? "🤖 Analysed by "+first.provider+" ("+first.items.length+" item"+(first.items.length>1?"s":"")+"). Check quantities before saving."
+          : "⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
       } else {
         const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
         const verifyPrompt=mealPrompt(
@@ -2046,7 +2048,7 @@ function renderBackupBanner(){
 /* WEEKLY AI REPORT */
 async function generateWeeklyReport(){
   const box=$("weeklyAiReport");
-  if(!S.apiKey){ box.innerHTML='<p class="note">Add your Gemini key in Settings first.</p>'; return; }
+  if(!S.apiKey && !S.nvidiaKey && !S.openrouterKey){ box.innerHTML='<p class="note">Add an AI key in Settings first (NVIDIA recommended).</p>'; return; }
   box.innerHTML='<p class="note">Coach is reading your week…</p>';
   const rows=[];
   for(let i=6;i>=0;i--){
@@ -2155,7 +2157,7 @@ async function restoreFromDrive(){
       if(!r.ok) throw new Error("Download failed ("+r.status+")");
       const data=await r.json();
       if(!data.logs) throw new Error("Backup file looks invalid");
-      const _k=S.apiKey; S=data; if(!S.apiKey)S.apiKey=_k||""; save(); location.reload();
+      const _k=S.apiKey,_nk=S.nvidiaKey,_ok=S.openrouterKey; S=data; if(!S.apiKey)S.apiKey=_k||""; if(!S.nvidiaKey)S.nvidiaKey=_nk||""; if(!S.openrouterKey)S.openrouterKey=_ok||""; save(); location.reload();
     }catch(e){ toast("Restore failed: "+e.message); }
   });
 }
