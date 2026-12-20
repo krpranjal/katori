@@ -202,6 +202,11 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card" id="mealsCard"></div>
     <div class="card">
+      <h2>💊 Supplements <span style="color:var(--muted);font-size:13px;font-weight:700" id="suppLabel"></span></h2>
+      <div id="suppList"></div>
+      <p class="note" style="margin:8px 0 0">Tap when taken. Reminders + times in Settings → Smart reminders.</p>
+    </div>
+    <div class="card">
       <h2>💧 Water <span style="color:var(--muted);font-size:13px;font-weight:700" id="waterLabel"></span></h2>
       <div class="waterglasses" id="waterGlasses"></div>
       <p class="note" style="margin:0">Tap a glass for each ~250 ml. Goal: 8 glasses (2 L).</p>
@@ -381,6 +386,10 @@ body.dark .btn.ghost{background:transparent}
       <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remLunch" style="width:20px;height:20px"> 🍽️ Lunch not logged (2:00 pm)</label>
       <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remProtein" style="width:20px;height:20px"> 💪 Protein check (8:00 pm)</label>
       <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remWater" style="width:20px;height:20px"> 💧 Water nudges (12, 4 &amp; 7 pm)</label>
+      <h2 style="margin-top:18px">💊 Supplement reminders</h2>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supMultiOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Multivitamin + Vitamin D3 (after lunch)</span><input type="time" id="supMultiTime" value="14:30" style="width:118px;padding:9px"></div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supOmegaOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Omega-3 fish oil (after dinner)</span><input type="time" id="supOmegaTime" value="21:30" style="width:118px;padding:9px"></div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supCreatineOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Creatine (night)</span><input type="time" id="supCreatineTime" value="22:30" style="width:118px;padding:9px"></div>
       <button class="btn" style="margin-top:9px" onclick="saveReminders()">Save reminders</button>
       <p class="note" style="margin:10px 0 0">Notifications need the Katori APK and notification permission. Protein reminder uses your latest synced numbers.</p>
     </div>
@@ -404,7 +413,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.8.1 · Sodium Everywhere</p>
+      <p class="note">Katori v2.9 · Supplement Reminders</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -679,7 +688,7 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater();
+  renderWater(); renderSupplements();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -1584,12 +1593,54 @@ function syncNative(){
 }
 
 
+
+/* SUPPLEMENTS */
+const SUPPLEMENTS=[
+ {id:"multi",name:"Multivitamin + Vitamin D3",when:"after lunch",defTime:"14:30"},
+ {id:"omega",name:"Omega-3 fish oil",when:"after dinner",defTime:"21:30"},
+ {id:"creatine",name:"Creatine",when:"night",defTime:"22:30"}
+];
+function suppConfig(){
+  const c=S.suppReminders||{};
+  return SUPPLEMENTS.map(x=>({id:x.id,name:x.name,when:x.when,
+    on:c[x.id]?!!c[x.id].on:true, time:(c[x.id]&&c[x.id].time)||x.defTime}));
+}
+function renderSupplements(){
+  if(!S.suppTaken)S.suppTaken={};
+  const taken=S.suppTaken[curDate]||{};
+  const cfg=suppConfig();
+  const done=cfg.filter(x=>taken[x.id]).length;
+  $("suppLabel").textContent=done+"/"+cfg.length+" taken";
+  $("suppList").innerHTML=cfg.map(x=>
+    '<button onclick="toggleSupplement(\''+x.id+'\')" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(taken[x.id]?"var(--green3)":"var(--surface2)")+';border:1.5px solid '+(taken[x.id]?"var(--green)":"var(--line)")+';border-radius:14px;padding:13px 14px;margin:7px 0;cursor:pointer;font-family:inherit;text-align:left">'
+    +'<span style="font-size:19px">'+(taken[x.id]?"✅":"⬜")+'</span>'
+    +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b><br><span style="font-size:12px;color:var(--muted)">'+x.when+' · '+x.time+(x.on?" · reminder on":" · reminder off")+'</span></span></button>'
+  ).join("");
+}
+function toggleSupplement(id){
+  if(!S.suppTaken)S.suppTaken={};
+  if(!S.suppTaken[curDate])S.suppTaken[curDate]={};
+  S.suppTaken[curDate][id]=!S.suppTaken[curDate][id];
+  save(); renderSupplements();
+  if(S.suppTaken[curDate][id])toast("💊 Taken. Consistency compounds.");
+}
+
 /* SMART REMINDERS */
 function saveReminders(){
   S.reminders={lunch:$("remLunch").checked,protein:$("remProtein").checked,water:$("remWater").checked};
   save();
+  S.suppReminders={
+    multi:{on:$("supMultiOn").checked,time:$("supMultiTime").value||"14:30"},
+    omega:{on:$("supOmegaOn").checked,time:$("supOmegaTime").value||"21:30"},
+    creatine:{on:$("supCreatineOn").checked,time:$("supCreatineTime").value||"22:30"}
+  };
+  save(); renderSupplements();
   if(window.KatoriNative && KatoriNative.setReminders){
     KatoriNative.setReminders(S.reminders.lunch,S.reminders.protein,S.reminders.water);
+    if(KatoriNative.setSupplementReminder){
+      const cfg=suppConfig();
+      cfg.forEach((x,i)=>KatoriNative.setSupplementReminder(x.name,x.when,x.time,x.on,201+i));
+    }
     toast("🔔 Reminders saved — allow notifications if asked");
   }else{
     toast("Saved. Reminders fire from the Katori APK — install/update it to activate.");
@@ -1598,6 +1649,10 @@ function saveReminders(){
 function renderReminderSettings(){
   const r=S.reminders||{};
   $("remLunch").checked=!!r.lunch; $("remProtein").checked=!!r.protein; $("remWater").checked=!!r.water;
+  const cfg=suppConfig();
+  $("supMultiOn").checked=cfg[0].on; $("supMultiTime").value=cfg[0].time;
+  $("supOmegaOn").checked=cfg[1].on; $("supOmegaTime").value=cfg[1].time;
+  $("supCreatineOn").checked=cfg[2].on; $("supCreatineTime").value=cfg[2].time;
 }
 
 /* INSIGHTS PACK */
