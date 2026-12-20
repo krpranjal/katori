@@ -2100,9 +2100,9 @@ async function fetchUV(lat,lon){
   const a=uvAdvice(uv);
   let place="";
   try{
-    const gr=await fetch("https://api.bigdatacloud.net/data/reverse-geocode-client?latitude="+lat+"&longitude="+lon+"&localityLanguage=en");
-    const g=await gr.json();
-    place=[g.locality||g.city,g.principalSubdivision].filter(Boolean).join(", ");
+    const gr=await fetch("https://nominatim.openstreetmap.org/reverse?lat="+lat+"&lon="+lon+"&format=json&zoom=10");
+    const g=await gr.json(); const ad=g.address||{};
+    place=[ad.suburb||ad.neighbourhood||ad.city||ad.town||ad.village||ad.county,ad.state].filter(Boolean).join(", ");
   }catch(e){}
   $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b><br>Peak today: UV "+peak.toFixed(1)+" around "+peakHour+"."
     +"<br>📍 "+(place?esc(place)+" · ":"")+lat.toFixed(3)+", "+lon.toFixed(3)
