@@ -98,6 +98,17 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
 .hist:last-child{border-bottom:none}
 .conf{font-size:10.5px;background:var(--green3);color:var(--green);border-radius:99px;padding:2px 8px;font-weight:800}
 .kcal-big{font-size:38px;font-weight:800}
+.speed h3{margin-top:14px}
+.rchips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px}
+.rchip{flex:none;background:var(--green3);color:var(--green);border:none;border-radius:14px;padding:10px 13px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;text-align:left}
+.rchip small{display:block;color:var(--muted);font-weight:600;font-size:11px;margin-top:1px}
+.usual{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line)}
+.usual:last-child{border-bottom:none}
+.modal{position:fixed;inset:0;background:rgba(10,30,22,.45);display:none;align-items:flex-end;z-index:30}
+.modal.on{display:flex}
+.sheet{background:#fff;width:100%;max-width:560px;margin:0 auto;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));animation:fade .2s ease}
+.toast button{background:#ffd166;color:#12211a;border:none;border-radius:99px;padding:4px 13px;font-weight:800;margin-left:10px;cursor:pointer;font-family:inherit}
+.item .n{cursor:pointer}
 @media (min-width:700px){main,header{max-width:640px}}
 </style>
 </head>
@@ -178,6 +189,7 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
       <button class="btn ghost" onclick="parseVoiceText()">Parse &amp; preview (no API used)</button>
       <div id="voicePreview"></div>
       <p class="note" style="margin:8px 0 0">Voice is matched on your phone against the built-in list first (zero API). Only items not in the list go to Flash for one small estimate. Check the preview, then add.</p>
+      <div id="speedPack" class="speed"></div>
       <div id="searchResults"></div>
     </div>
     <div class="card">
@@ -313,7 +325,7 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.0 · Model Council edition</p>
+      <p class="note">Katori v2.1 · Logging Speed Pack</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -324,6 +336,23 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
   </section>
 </main>
 
+<div class="modal" id="editModal">
+  <div class="sheet">
+    <h2 id="editTitle">Edit item</h2>
+    <label>Portion</label><input type="text" id="editPortion">
+    <div class="row">
+      <div><label>Calories (kcal)</label><input type="number" id="editKcal" inputmode="numeric"></div>
+      <div><label>Protein (g)</label><input type="number" id="editProtein" inputmode="decimal"></div>
+    </div>
+    <div class="row">
+      <div><label>Carbs (g)</label><input type="number" id="editCarbs" inputmode="decimal"></div>
+      <div><label>Fat (g)</label><input type="number" id="editFat" inputmode="decimal"></div>
+    </div>
+    <button class="btn" onclick="saveEdit()">Save changes</button>
+    <div style="height:8px"></div>
+    <button class="btn ghost" onclick="closeEdit()">Cancel</button>
+  </div>
+</div>
 <nav>
   <button data-view="today" class="on" onclick="show('today',this)"><span class="ic">🏠</span>Today</button>
   <button data-view="search" onclick="show('search',this)"><span class="ic">🔍</span>Search</button>
@@ -421,6 +450,7 @@ let S = JSON.parse(localStorage.getItem("katori_v1") || "null") || {
   apiKey:"", model:"auto"
 };
 if(!("profile" in S)) S.profile=null;
+if(!Array.isArray(S.savedMeals)) S.savedMeals=[];
 if(!("autoTargets" in S)) S.autoTargets=true;
 if(!S.councilMigrated){ if(S.model==="gemini-3.8-flash") S.model="auto"; S.councilMigrated=true; }
 const save = () => localStorage.setItem("katori_v1", JSON.stringify(S));
@@ -428,7 +458,15 @@ const dayLogs = d => S.logs[d] || [];
 const totals = d => dayLogs(d).reduce((a,i)=>({kcal:a.kcal+i.kcal*i.qty,protein:a.protein+i.protein*i.qty,carbs:a.carbs+i.carbs*i.qty,fat:a.fat+i.fat*i.qty,fibre:a.fibre+(i.fibre||0)*i.qty}),{kcal:0,protein:0,carbs:0,fat:0,fibre:0});
 const r0 = n => Math.round(n), r1 = n => Math.round(n*10)/10;
 
-function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),2200); }
+let toastTimer=null;
+function toast(msg,actionLabel,actionFn){
+  const t=$("toast"); t.innerHTML="";
+  t.appendChild(document.createTextNode(msg));
+  if(actionLabel){ const b=document.createElement("button"); b.textContent=actionLabel;
+    b.onclick=()=>{ t.classList.remove("show"); if(actionFn) actionFn(); }; t.appendChild(b); }
+  t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove("show"),actionLabel?4500:2200);
+}
 
 function show(view,btn){
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("on"));
@@ -451,6 +489,7 @@ function shiftDate(n){
 function setMeal(m){
   $("searchMeal").value=m; $("snapMeal").value=m;
   document.querySelectorAll("#mealChips .chip").forEach(c=>c.classList.toggle("on",c.dataset.meal===m));
+  if($("view-search").classList.contains("on")) renderSpeed();
 }
 function addToMeal(m){
   setMeal(m);
@@ -501,7 +540,7 @@ function renderToday(){
       +'<button class="mealadd" onclick="addToMeal(\''+m+'\')" aria-label="Add to '+m+'">+</button></div>';
     if(!items.length){ html+='<div class="mealempty">Nothing logged yet — tap + to add</div>'; continue; }
     for(const i of items){
-      html+='<div class="item"><div><div class="n">'+esc(i.name)+'</div><div class="d">'+esc(i.portion)+" · P "+r1(i.protein*i.qty)+"g · C "+r1(i.carbs*i.qty)+"g · F "+r1(i.fat*i.qty)+'g</div></div>'
+      html+='<div class="item"><div><div class="n" onclick="editItem(\''+i.id+'\')">'+esc(i.name)+' <span style="color:var(--muted);font-size:11px">✏️</span></div><div class="d">'+esc(i.portion)+" · P "+r1(i.protein*i.qty)+"g · C "+r1(i.carbs*i.qty)+"g · F "+r1(i.fat*i.qty)+'g</div></div>'
         +'<div class="k">'+r0(i.kcal*i.qty)+' kcal</div>'
         +'<button class="del" onclick="delItem(\''+i.id+'\')">✕</button></div>';
     }
@@ -517,7 +556,34 @@ function addItem(item,meal){
   S.logs[curDate].push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),meal:meal||"Lunch",qty:1,...item});
   save(); toast("Added "+item.name+" ✓");
 }
-function delItem(id){ S.logs[curDate]=dayLogs(curDate).filter(i=>i.id!==id); save(); renderToday(); }
+function delItem(id){
+  const idx=dayLogs(curDate).findIndex(i=>i.id===id); if(idx<0) return;
+  const removed=dayLogs(curDate)[idx];
+  S.logs[curDate]=dayLogs(curDate).filter(i=>i.id!==id); save(); renderToday();
+  toast("Removed "+removed.name,"Undo",()=>{
+    if(!S.logs[curDate]) S.logs[curDate]=[];
+    S.logs[curDate].splice(Math.min(idx,S.logs[curDate].length),0,removed);
+    save(); renderToday(); toast("Restored ✓");
+  });
+}
+let editId=null;
+function editItem(id){
+  const i=dayLogs(curDate).find(x=>x.id===id); if(!i) return;
+  editId=id;
+  $("editTitle").textContent="✏️ "+i.name;
+  $("editPortion").value=i.portion||"";
+  $("editKcal").value=r0(i.kcal*i.qty); $("editProtein").value=r1(i.protein*i.qty);
+  $("editCarbs").value=r1(i.carbs*i.qty); $("editFat").value=r1(i.fat*i.qty);
+  $("editModal").classList.add("on");
+}
+function closeEdit(){ $("editModal").classList.remove("on"); editId=null; }
+function saveEdit(){
+  const i=dayLogs(curDate).find(x=>x.id===editId); if(!i) return closeEdit();
+  i.portion=$("editPortion").value.trim()||i.portion;
+  i.kcal=parseFloat($("editKcal").value)||0; i.protein=parseFloat($("editProtein").value)||0;
+  i.carbs=parseFloat($("editCarbs").value)||0; i.fat=parseFloat($("editFat").value)||0; i.qty=1;
+  save(); closeEdit(); renderToday(); toast("Updated ✓");
+}
 
 function saveStepsWeight(){
   const st=parseInt($("stepsInput").value), w=parseFloat($("weightInput").value);
@@ -560,7 +626,90 @@ function factorFor(f,sel){
   if(sel.unit==="serving") return amt;
   return amt*UNIT_GRAMS[sel.unit]/portionGrams(f);
 }
+
+/* LOGGING SPEED PACK */
+function recentItems(){
+  const seen=new Map();
+  Object.keys(S.logs).sort().reverse().forEach(d=>{
+    [...dayLogs(d)].reverse().forEach(i=>{ if(!seen.has(i.name)) seen.set(i.name,i); });
+  });
+  return [...seen.values()].slice(0,8);
+}
+function frequentItems(){
+  const counts=new Map();
+  Object.values(S.logs).flat().forEach(i=>{
+    const e=counts.get(i.name)||{item:i,n:0}; e.n++; e.item=i; counts.set(i.name,e);
+  });
+  return [...counts.values()].filter(e=>e.n>=2).sort((a,b)=>b.n-a.n).slice(0,6);
+}
+function reAdd(idx,src){
+  const i=(src==="freq"?window._freq:window._recent)[idx]; if(!i) return;
+  addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1},$("searchMeal").value);
+  renderSpeed();
+}
+function prevDateStr(){ const d=new Date(curDate+"T12:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
+function copyYesterdayMeal(){
+  const meal=$("searchMeal").value;
+  const items=dayLogs(prevDateStr()).filter(i=>i.meal===meal);
+  if(!items.length) return toast("Nothing in yesterday's "+meal);
+  items.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1},meal));
+  toast("Copied "+items.length+" item"+(items.length>1?"s":"")+" from yesterday ✓");
+  renderSpeed();
+}
+function saveUsual(){
+  const meal=$("searchMeal").value;
+  const items=dayLogs(curDate).filter(i=>i.meal===meal);
+  if(!items.length) return toast("Log something in "+meal+" first, then save it");
+  const name=($("usualName").value||"").trim()||("My usual "+meal.toLowerCase());
+  S.savedMeals.unshift({id:Date.now()+"",name,items:items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1}))});
+  save(); $("usualName").value=""; renderSpeed(); toast("Saved \u201C"+name+"\u201D to My Usual ⭐");
+}
+function addUsual(id){
+  const m=S.savedMeals.find(x=>x.id===id); if(!m) return;
+  m.items.forEach(i=>addItem({...i},$("searchMeal").value));
+  toast("Added "+m.name+" ✓"); renderSpeed();
+}
+function delUsual(id){ S.savedMeals=S.savedMeals.filter(x=>x.id!==id); save(); renderSpeed(); }
+function quickAdd(){
+  const kcal=parseFloat($("qaKcal").value);
+  if(!(kcal>0)) return toast("Enter calories first");
+  addItem({name:($("qaName").value||"").trim()||"Quick add",portion:"quick add",kcal,
+    protein:parseFloat($("qaProtein").value)||0,carbs:0,fat:0,fibre:0,qty:1},$("searchMeal").value);
+  $("qaKcal").value=""; $("qaProtein").value=""; $("qaName").value=""; renderSpeed();
+}
+function renderSpeed(){
+  const el=$("speedPack"); if(!el) return;
+  const q=($("searchBox").value||"").trim();
+  if(q){ el.innerHTML=""; return; }
+  const meal=$("searchMeal").value;
+  const rec=recentItems(), freq=frequentItems();
+  window._recent=rec; window._freq=freq.map(e=>e.item);
+  const yCount=dayLogs(prevDateStr()).filter(i=>i.meal===meal).length;
+  let h="";
+  if(rec.length) h+="<h3>🕐 Recent — tap to re-add to "+meal+"</h3><div class=\"rchips\">"
+    +rec.map((i,idx)=>'<button class="rchip" onclick="reAdd('+idx+',\'recent\')">'+esc(i.name)+"<small>"+esc(i.portion)+" · "+r0(i.kcal*(i.qty||1))+" kcal</small></button>").join("")+"</div>";
+  if(freq.length) h+="<h3>⭐ Frequent</h3><div class=\"rchips\">"
+    +freq.map((e,idx)=>'<button class="rchip" onclick="reAdd('+idx+',\'freq\')">'+esc(e.item.name)+"<small>logged "+e.n+"× · "+r0(e.item.kcal*(e.item.qty||1))+" kcal</small></button>").join("")+"</div>";
+  if(S.savedMeals.length) h+="<h3>🍱 My Usual meals</h3>"+S.savedMeals.map(m=>{
+      const k=m.items.reduce((a,i)=>a+i.kcal*(i.qty||1),0);
+      return '<div class="usual"><div><div style="font-weight:700;font-size:14.5px">'+esc(m.name)+'</div>'
+        +'<div style="font-size:12px;color:var(--muted)">'+m.items.length+" items · "+r0(k)+' kcal</div></div>'
+        +'<div style="display:flex;gap:6px;align-items:center"><button class="mealadd" style="width:auto;border-radius:12px;padding:0 16px;font-size:14px;height:38px" onclick="addUsual(\''+m.id+'\')">Add</button>'
+        +'<button class="del" onclick="delUsual(\''+m.id+'\')">✕</button></div></div>';
+    }).join("");
+  h+='<h3>⚡ Quick actions</h3>'
+    +(yCount?'<button class="btn ghost" style="margin-bottom:9px" onclick="copyYesterdayMeal()">↩️ Copy yesterday\'s '+meal+" ("+yCount+" items)</button>":"")
+    +'<div class="row"><input type="text" id="usualName" placeholder="Name this '+meal.toLowerCase()+' (e.g. Hostel breakfast)" style="flex:2">'
+    +'<button class="btn ghost" style="flex:1" onclick="saveUsual()">⭐ Save as usual</button></div>'
+    +'<div class="row"><input type="text" id="qaName" placeholder="Quick add name" style="flex:2">'
+    +'<input type="number" id="qaKcal" placeholder="kcal" inputmode="numeric">'
+    +'<input type="number" id="qaProtein" placeholder="Protein g" inputmode="decimal"></div>'
+    +'<button class="btn ghost" onclick="quickAdd()">⚡ Quick add to '+meal+"</button>";
+  el.innerHTML=h;
+}
+
 function renderSearch(){
+  renderSpeed();
   const q=($("searchBox").value||"").toLowerCase().trim();
   const list=allFoods().filter(f=>!q||f[0].toLowerCase().includes(q)).slice(0,40);
   $("searchResults").innerHTML = list.length ? list.map((f,idx)=>{
