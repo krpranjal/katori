@@ -481,7 +481,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.3.3 · Native Provider Calls (no CORS)</p>
+      <p class="note">Katori v3.3.4 · Native Provider Calls (no CORS)</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1618,7 +1618,7 @@ async function callGeminiOnce(model, prompt, timeoutMs){
       }catch(e){ errors.push(e.message); }
     }
     if(!S.apiKey)throw new Error(errors.join(" · "));
-    $("snapStatus").textContent="Providers busy — falling back to Gemini…";
+    window._providerErrors=errors; $("snapStatus").textContent="Providers busy — falling back to Gemini…";
   }
   const ctrl=new AbortController();
   const timer=setTimeout(()=>ctrl.abort(), timeoutMs);
@@ -1804,7 +1804,9 @@ async function analyzePhoto(){
     $("snapStatus").textContent="Check the items, fix quantities, then save:";
     renderSnap();
   }catch(err){
-    const m=err.message||"";
+    let m=err.message||"";
+    if(window._providerErrors&&window._providerErrors.length)
+      m=window._providerErrors.join(" · ")+" · Gemini: "+m;
     $("snapStatus").textContent = /prepay|credits are depleted/i.test(m)
       ? "⚠️ Your Gemini key's project has no prepaid credits, so Google blocked the photo analysis (this is a billing issue on the key, not the app). Fix: open aistudio.google.com/billing and Buy credits (minimum $5), OR create a new API key in a brand-new project with no billing linked for the free tier, then paste that key in Settings → Photo AI. Retrying this key won't work until then."
       : "⚠️ "+m;
