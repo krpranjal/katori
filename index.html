@@ -522,7 +522,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.1 · Cloudflare No-Card Setup Guide</p>
+      <p class="note">Katori v3.5.2 · Cloudflare License Auto-Agree</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1421,6 +1421,14 @@ async function callOpenAICompat(provider,prompt,imageB64,imageMime,timeoutMs,jso
     try{ return await callOpenAICompatOnce(provider,prompt,imageB64,imageMime,timeoutMs,jsonMode); }
     catch(e){
       lastErr=e;
+      if(provider.id==="cloudflare"&&/HTTP 403/.test(e.message)&&attempt===0){
+        try{
+          const agreeUrl="https://api.cloudflare.com/client/v4/accounts/"+S.cfAccount+"/ai/run/@cf/meta/llama-3.2-11b-vision-instruct";
+          if(window.KatoriNative&&KatoriNative.httpPost)await nativeHttpPost(agreeUrl,S.cfToken,{prompt:"agree"},30000);
+          else await fetch(agreeUrl,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.cfToken},body:JSON.stringify({prompt:"agree"})});
+          continue;
+        }catch(_){}
+      }
       if(!/HTTP (429|500|502|503|504)/.test(e.message)||attempt===2)throw e;
       await new Promise(r=>setTimeout(r,3000*(attempt+1)));
     }
