@@ -254,10 +254,12 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
       </select>
       <p class="note">Auto Council: easy meals are logged by Flash alone in seconds; complex meals (many items / low confidence) are automatically re-checked by flagship Carbon before you save. Costs assume ~4 meal photos/day and stay well under $10/month either way.</p>
       <button class="btn" onclick="saveApi()">Save key</button>
+      <button class="btn ghost" onclick="testApiKey()">Test key connection</button>
+      <p class="note" id="keyTestStatus"></p>
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.4 · Model Council edition</p>
+      <p class="note">Katori v1.2.5 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -489,21 +491,72 @@ Reply with ONLY valid JSON, no markdown, in exactly this shape:
 complexity is simple (1-2 clear items), moderate (3-4 items) or complex (5+ items, mixed/hidden items, or hard to judge portions).
 confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
 }
-async function callGemini(model, prompt){
-  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
-    method:"POST",
-    headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
-    body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:photoMime,data:photoB64}}]}],
-      generationConfig:{responseMimeType:"application/json",temperature:0.2}})
-  });
-  const data=await res.json();
+async function callGeminiOnce(model, prompt, timeoutMs){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(), timeoutMs);
+  let res;
+  try{
+    res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+      method:"POST", signal:ctrl.signal,
+      headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:photoMime,data:photoB64}}]}],
+        generationConfig:{responseMimeType:"application/json",temperature:0.2,maxOutputTokens:2048}})
+    });
+  }catch(e){
+    if(e.name==="AbortError") throw new Error("Timed out after "+Math.round(timeoutMs/1000)+"s waiting for "+model+". Check your connection and tap Analyse again.");
+    throw new Error("Network error reaching Google ("+e.message+"). Check your connection and retry.");
+  }finally{ clearTimeout(timer); }
+  const data=await res.json().catch(()=>({}));
   if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
-  const text=data.candidates[0].content.parts.map(p=>p.text||"").join("");
-  const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+  const cand=data.candidates&&data.candidates[0];
+  if(!cand||!cand.content) throw new Error("Google returned no answer"+(cand&&cand.finishReason?" ("+cand.finishReason+")":"")+" — try again with a clearer photo.");
+  const text=(cand.content.parts||[]).map(p=>p.text||"").join("");
+  let parsed;
+  try{ parsed=JSON.parse(text.replace(/```json|```/g,"").trim()); }
+  catch(e){ throw new Error("The model replied in an unreadable format — tap Analyse to try again."); }
   const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
     protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,confidence:i.confidence||"medium",qty:1}));
   if(!items.length) throw new Error("No food recognised — try a clearer, top-down photo.");
   return {items, complexity:parsed.complexity||"moderate"};
+}
+async function callGemini(model, prompt){
+  const timeoutMs = model===CARBON ? 60000 : 45000;
+  const label = model===CARBON ? "⚖️ Carbon is verifying every item" : "⚡ Flash is looking at your meal";
+  const t0=Date.now();
+  const tick=setInterval(()=>{
+    const secs=Math.round((Date.now()-t0)/1000);
+    $("snapStatus").textContent=label+"… ("+secs+"s)"+(secs>=20?" — free-tier queues can be slow, hang on":"");
+  },1000);
+  try{
+    try{ return await callGeminiOnce(model,prompt,timeoutMs); }
+    catch(e){
+      if(/Timed out|Network error|HTTP 5/.test(e.message)){
+        $("snapStatus").textContent=label+"… retrying once";
+        return await callGeminiOnce(model,prompt,timeoutMs);
+      }
+      throw e;
+    }
+  }finally{ clearInterval(tick); }
+}
+async function testApiKey(){
+  const key=$("apiKey").value.trim()||S.apiKey;
+  const el=$("keyTestStatus");
+  if(!key){ el.textContent="Paste your key first, then test."; return; }
+  el.textContent="Testing key with Flash…";
+  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),20000);
+  const t0=Date.now();
+  try{
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
+      method:"POST", signal:ctrl.signal,
+      headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({contents:[{parts:[{text:"Reply with exactly: OK"}]}],generationConfig:{maxOutputTokens:16}})
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+    el.textContent="✅ Key works — Flash replied in "+((Date.now()-t0)/1000).toFixed(1)+"s. Photo analysis should work now.";
+  }catch(e){
+    el.textContent="⚠️ "+(e.name==="AbortError"?"Timed out after 20s — Google didn't answer. Check connection and retry.":e.message);
+  }finally{ clearTimeout(timer); }
 }
 function needsCouncil(result){
   const items=result.items;
