@@ -224,7 +224,7 @@ body.dark .btn.ghost{background:transparent}
         <button class="btn" style="flex:1" onclick="startBarcode()">📷 Scan barcode</button>
       </div>
       <div id="barcodePanel"></div>
-      <button class="btn ghost" style="margin-top:9px" onclick="document.getElementById('labelInput').click()">🏷️ Scan nutrition label (back of pack)</button>
+      <button class="btn ghost" style="margin-top:9px" onclick="photoChoice('labelInput')">🏷️ Scan nutrition label (back of pack)</button>
       <input type="file" id="labelInput" accept="image/*" capture="environment" style="display:none" onchange="onLabelPhoto(event)">
       <div id="labelPanel"></div>
       <div id="offResults"></div>
@@ -267,7 +267,7 @@ body.dark .btn.ghost{background:transparent}
       <input type="number" id="snapWeight" placeholder="e.g. 520" inputmode="numeric">
       <img id="photoPreview" alt="Your meal">
       <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(event)">
-      <button class="btn accent" onclick="document.getElementById('photoInput').click()">Take / choose photo</button>
+      <button class="btn accent" onclick="photoChoice('photoInput')">📸 Take / choose photo</button>
       <div style="height:8px"></div>
       <button class="btn" id="analyzeBtn" onclick="analyzePhoto()" disabled>Analyse photo</button>
       <p class="note" id="snapStatus" style="margin:10px 0 0"></p>
@@ -396,7 +396,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.5.1 · Coach Mic</p>
+      <p class="note">Katori v2.5.2 · Camera or Gallery</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -415,6 +415,17 @@ body.dark .btn.ghost{background:transparent}
   </section>
 </main>
 
+
+<div class="modal" id="photoChoiceModal">
+  <div class="sheet">
+    <h2>📸 Add photo</h2>
+    <button class="btn accent" onclick="pickPhotoSource(true)">📷 Take photo (camera)</button>
+    <div style="height:9px"></div>
+    <button class="btn" onclick="pickPhotoSource(false)">🖼️ Choose from gallery</button>
+    <div style="height:9px"></div>
+    <button class="btn ghost" onclick="document.getElementById('photoChoiceModal').classList.remove('on')">Cancel</button>
+  </div>
+</div>
 <div class="modal" id="editModal">
   <div class="sheet">
     <h2 id="editTitle">Edit item</h2>
@@ -832,6 +843,21 @@ function addCustom(){
 }
 
 
+
+
+let photoTargetInput=null;
+function photoChoice(inputId){
+  photoTargetInput=inputId;
+  $("photoChoiceModal").classList.add("on");
+}
+function pickPhotoSource(camera){
+  $("photoChoiceModal").classList.remove("on");
+  const input=$(photoTargetInput); if(!input) return;
+  if(camera) input.setAttribute("capture","environment");
+  else input.removeAttribute("capture");
+  input.value="";
+  input.click();
+}
 
 /* PACKAGED FOODS: online search + nutrition label scan */
 let offTimer=null, offSeq=0;
