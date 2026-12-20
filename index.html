@@ -207,6 +207,10 @@ body.dark .btn.ghost{background:transparent}
       <div id="suppList"></div>
       <p class="note" style="margin:8px 0 0">Tap when taken. Reminders + times in Settings → Smart reminders.</p>
     </div>
+    <div class="card" id="balanceCard" style="display:none">
+      <h2>🍌 Balance the salt</h2>
+      <div id="balanceBody"></div>
+    </div>
     <div class="card">
       <h2>💧 Water <span style="color:var(--muted);font-size:13px;font-weight:700" id="waterLabel"></span></h2>
       <div class="waterglasses" id="waterGlasses"></div>
@@ -291,6 +295,14 @@ body.dark .btn.ghost{background:transparent}
       <h2>🧂 Sodium &amp; potassium — last 7 days</h2>
       <div id="sodiumTrend"></div>
       <p class="note" style="margin:10px 0 0">Goal: sodium under 2300mg, potassium near 3500mg, Na:K ratio under 0.7 for the slimmest face. Mess days usually spike sodium — banana, curd and dal pull potassium up.</p>
+    </div>
+    <div class="card">
+      <h2>🤳 Face progress</h2>
+      <p class="note" style="margin:0 0 10px">Same light, same angle, morning face. Photos stay only on this phone — never uploaded anywhere.</p>
+      <button class="btn accent" onclick="photoChoice('faceInput')">📷 Add today's face photo</button>
+      <input type="file" id="faceInput" accept="image/*" style="display:none">
+      <div id="faceCompare" style="margin-top:14px"></div>
+      <div id="faceGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px"></div>
     </div>
     <div class="card">
       <h2>🧠 Adaptive maintenance</h2>
@@ -419,7 +431,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.9.1 · Potassium + Sodium Trend</p>
+      <p class="note">Katori v3.0 · Balance + Face Progress</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -698,7 +710,7 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater(); renderSupplements();
+  renderWater(); renderSupplements(); renderBalance();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -1715,6 +1727,97 @@ function renderSodiumTrend(){
     +'<p class="note" style="margin:12px 0 0">Average sodium <b>'+r0(avgNa)+'mg/day</b> · average potassium <b>'+r0(avgK)+'mg/day</b> · Na:K <b>'+(avgK>0?(avgNa/avgK).toFixed(2):"—")+'</b> · over-limit days: <b>'+over+'/'+logged.length+'</b></p>';
 }
 
+
+/* POTASSIUM BALANCE RECOMMENDATIONS */
+const K_SOURCES=[
+ {name:"Coconut water (1 glass)",k:600,kcal:45,emoji:"🥥"},
+ {name:"Rajma / chole (1 katori)",k:550,kcal:220,emoji:"🫘"},
+ {name:"Banana (1 medium)",k:420,kcal:105,emoji:"🍌"},
+ {name:"Curd / dahi (1 katori)",k:380,kcal:95,emoji:"🥣"},
+ {name:"Milk (1 glass)",k:380,kcal:115,emoji:"🥛"},
+ {name:"Papaya (1 bowl)",k:360,kcal:60,emoji:"🧡"},
+ {name:"Dal (1 katori)",k:450,kcal:170,emoji:"🍲"},
+ {name:"Orange juice (1 glass)",k:450,kcal:110,emoji:"🍊"}
+];
+function renderBalance(){
+  const t=totals(curDate);
+  const card=$("balanceCard");
+  if(t.sodium<1200 && t.potassium>=2000){ card.style.display="none"; return; }
+  const needForRatio=Math.max(0,Math.round(t.sodium/0.7)-t.potassium);
+  const needForTarget=Math.max(0,3500-t.potassium);
+  const need=Math.min(1500,Math.max(needForRatio, Math.min(needForTarget,1200)));
+  if(need<150 && t.sodium<=2300){ card.style.display="none"; return; }
+  card.style.display="block";
+  const picks=[]; let covered=0;
+  const sorted=[...K_SOURCES].sort((a,b)=>(b.k/b.kcal)-(a.k/a.kcal));
+  for(const src of sorted){
+    if(covered>=need || picks.length>=3) break;
+    picks.push(src); covered+=src.k;
+  }
+  const ratio=t.potassium>0?(t.sodium/t.potassium).toFixed(2):"—";
+  $("balanceBody").innerHTML=
+    '<p class="note" style="margin:0 0 10px">Sodium <b>'+r0(t.sodium)+'mg</b> · Potassium <b>'+r0(t.potassium)+'mg</b> · Na:K <b>'+ratio+'</b>. '
+    +(t.sodium>2300?"That sodium load will hold water in your face tomorrow. ":"")
+    +'Add about <b>'+r0(need)+'mg potassium</b> to balance it:</p>'
+    +picks.map(x=>'<div style="display:flex;align-items:center;gap:11px;background:var(--surface2);border-radius:14px;padding:11px 13px;margin:7px 0">'
+      +'<span style="font-size:21px">'+x.emoji+'</span><span style="flex:1"><b style="font-size:14px">'+x.name+'</b><br>'
+      +'<span style="font-size:12px;color:var(--muted)">+'+x.k+'mg potassium · '+x.kcal+' kcal</span></span></div>').join("")
+    +'<p class="note" style="margin:9px 0 0">Together: +'+r0(covered)+'mg K → Na:K about <b>'+(t.sodium/(t.potassium+covered)).toFixed(2)+'</b>. Water helps too — aim for your 8 glasses.</p>';
+}
+
+/* FACE PROGRESS PHOTOS (on-device only) */
+function facePhotos(){ if(!S.facePhotos)S.facePhotos=[]; return S.facePhotos; }
+function addFacePhoto(file){
+  const img=new Image();
+  img.onload=()=>{
+    const scale=Math.min(1,640/img.width);
+    const c=document.createElement("canvas");
+    c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    const data=c.toDataURL("image/jpeg",0.78);
+    const y=new Date(); y.setDate(y.getDate()-1);
+    const prev=totals(y.toISOString().slice(0,10));
+    const photos=facePhotos().filter(x=>x.date!==curDate);
+    photos.push({date:curDate,img:data,prevSodium:r0(prev.sodium),prevPotassium:r0(prev.potassium),
+      weight:(S.weights&&S.weights[curDate])||null});
+    photos.sort((a,b)=>a.date<b.date?-1:1);
+    S.facePhotos=photos.slice(-60);
+    try{ save(); }catch(e){ toast("Storage full — delete old face photos"); return; }
+    renderFacePhotos();
+    toast("🤳 Face photo saved on this phone");
+  };
+  img.src=URL.createObjectURL(file);
+}
+function deleteFacePhoto(date){
+  if(!confirm("Delete face photo from "+date+"?"))return;
+  S.facePhotos=facePhotos().filter(x=>x.date!==date);
+  save(); renderFacePhotos();
+}
+function renderFacePhotos(){
+  const photos=facePhotos();
+  const grid=$("faceGrid"), cmp=$("faceCompare");
+  if(!photos.length){
+    cmp.innerHTML='<p class="note">No face photos yet. Take the first one tomorrow morning — that is your baseline.</p>';
+    grid.innerHTML=""; return;
+  }
+  const first=photos[0], last=photos[photos.length-1];
+  if(photos.length>=2 && first.date!==last.date){
+    const cell=x=>'<div style="flex:1;text-align:center"><img src="'+x.img+'" style="width:100%;border-radius:16px;aspect-ratio:3/4;object-fit:cover">'
+      +'<div style="font-size:12px;font-weight:700;margin-top:6px">'+x.date+'</div>'
+      +'<div style="font-size:11.5px;color:var(--muted)">prev day Na '+x.prevSodium+'mg'+(x.weight?" · "+x.weight+"kg":"")+'</div></div>';
+    cmp.innerHTML='<div style="display:flex;gap:11px">'+cell(first)+cell(last)+'</div>'
+      +'<p class="note" style="margin:9px 0 0">First vs latest. Compare jawline and cheek puffiness — and check whether high-sodium days match puffier mornings.</p>';
+  }else{
+    cmp.innerHTML='<p class="note">Baseline saved ('+first.date+'). Add another in a few days to compare.</p>';
+  }
+  grid.innerHTML=[...photos].reverse().map(x=>
+    '<div style="position:relative"><img src="'+x.img+'" style="width:100%;border-radius:13px;aspect-ratio:3/4;object-fit:cover">'
+    +'<div style="font-size:11px;font-weight:700;margin-top:4px">'+x.date.slice(5)+'</div>'
+    +'<div style="font-size:10.5px;color:var(--muted)">Na '+x.prevSodium+'mg</div>'
+    +'<button onclick="deleteFacePhoto(\''+x.date+'\')" style="position:absolute;top:5px;right:5px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:99px;width:26px;height:26px;cursor:pointer">✕</button></div>'
+  ).join("");
+}
+
 /* INSIGHTS PACK */
 function effectiveTargets(dateStr){
   const tg={...S.targets};
@@ -1803,7 +1906,7 @@ function renderMealGoalSettings(){
 }
 
 /* HISTORY */
-function renderHistory(){ renderSodiumTrend();
+function renderHistory(){ renderSodiumTrend(); renderFacePhotos();
   renderWeekly();
   let html="";
   for(let n=0;n<14;n++){
@@ -1864,7 +1967,7 @@ function renderSettings(){
     $("pGoal").value=p.goal; $("pPace").value=p.pace; $("pProteinPerKg").value=String(p.proteinPerKg);
   }
   $("pAuto").checked = S.autoTargets!==false;
-  renderMealGoalSettings(); renderReminderSettings();
+  renderMealGoalSettings(); renderReminderSettings(); document.getElementById('faceInput').addEventListener('change',e=>{ if(e.target.files[0]) addFacePhoto(e.target.files[0]); e.target.value=''; });
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
