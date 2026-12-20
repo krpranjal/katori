@@ -300,7 +300,7 @@ body.dark .btn.ghost{background:transparent}
       <h2>🤳 Face progress</h2>
       <p class="note" style="margin:0 0 10px">Same light, same angle, morning face. Photos stay only on this phone — never uploaded anywhere.</p>
       <button class="btn accent" onclick="photoChoice('faceInput')">📷 Add today's face photo</button>
-      <input type="file" id="faceInput" accept="image/*" style="display:none">
+      <input type="file" id="faceInput" accept="image/*" style="display:none" onchange="onFacePhoto(event)">
       <div id="faceCompare" style="margin-top:14px"></div>
       <div id="faceGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:12px"></div>
     </div>
@@ -431,7 +431,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.0 · Balance + Face Progress</p>
+      <p class="note">Katori v3.0.1 · Face Photo Fix</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1056,6 +1056,7 @@ function onLabelPhoto(e){
         :"Label scan failed ("+esc(err.message)+").")+'</p>';
     }
   };
+  img.onerror=()=>toast("Could not read that photo — try gallery instead");
   img.src=URL.createObjectURL(file);
 }
 function addLabelFood(){
@@ -1414,6 +1415,7 @@ function onPhoto(e){
     $("analyzeBtn").disabled=false; $("snapStatus").textContent="Photo ready. Hit Analyse.";
     $("snapResults").innerHTML=""; snapItems=[];
   };
+  img.onerror=()=>toast("Could not read that photo — try gallery instead");
   img.src=URL.createObjectURL(file);
 }
 const FLASH="gemini-3.8-flash", CARBON="gemini-4-carbon", HYDROGEN="gemini-4-hydrogen";
@@ -1767,6 +1769,13 @@ function renderBalance(){
 
 /* FACE PROGRESS PHOTOS (on-device only) */
 function facePhotos(){ if(!S.facePhotos)S.facePhotos=[]; return S.facePhotos; }
+function onFacePhoto(e){
+  const f=e.target.files && e.target.files[0];
+  e.target.value="";
+  if(!f){ toast("No photo received — try again"); return; }
+  toast("🤳 Saving face photo…");
+  addFacePhoto(f);
+}
 function addFacePhoto(file){
   const img=new Image();
   img.onload=()=>{
@@ -1786,6 +1795,7 @@ function addFacePhoto(file){
     renderFacePhotos();
     toast("🤳 Face photo saved on this phone");
   };
+  img.onerror=()=>toast("Could not read that photo — try gallery instead");
   img.src=URL.createObjectURL(file);
 }
 function deleteFacePhoto(date){
@@ -1967,7 +1977,7 @@ function renderSettings(){
     $("pGoal").value=p.goal; $("pPace").value=p.pace; $("pProteinPerKg").value=String(p.proteinPerKg);
   }
   $("pAuto").checked = S.autoTargets!==false;
-  renderMealGoalSettings(); renderReminderSettings(); document.getElementById('faceInput').addEventListener('change',e=>{ if(e.target.files[0]) addFacePhoto(e.target.files[0]); e.target.value=''; });
+  renderMealGoalSettings(); renderReminderSettings();
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
