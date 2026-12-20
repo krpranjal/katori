@@ -223,6 +223,10 @@ body.dark .btn.ghost{background:transparent}
         <button class="btn" style="flex:1" onclick="startBarcode()">📷 Scan barcode</button>
       </div>
       <div id="barcodePanel"></div>
+      <button class="btn ghost" style="margin-top:9px" onclick="document.getElementById('labelInput').click()">🏷️ Scan nutrition label (back of pack)</button>
+      <input type="file" id="labelInput" accept="image/*" capture="environment" style="display:none" onchange="onLabelPhoto(event)">
+      <div id="labelPanel"></div>
+      <div id="offResults"></div>
       <input type="text" id="voiceText" placeholder="…or type it: 2 roti, 1 katori dal, 150 gram rice" style="margin-top:8px">
       <button class="btn ghost" onclick="parseVoiceText()">Parse &amp; preview (no API used)</button>
       <div id="voicePreview"></div>
@@ -391,7 +395,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.4 · Platform Pack</p>
+      <p class="note">Katori v2.5 · Packaged Foods</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -788,6 +792,7 @@ function renderSpeed(){
 
 function renderSearch(){
   renderSpeed();
+  scheduleOffSearch();
   const q=($("searchBox").value||"").toLowerCase().trim();
   const list=allFoods().filter(f=>!q||f[0].toLowerCase().includes(q)).slice(0,40);
   $("searchResults").innerHTML = list.length ? list.map((f,idx)=>{
@@ -825,6 +830,103 @@ function addCustom(){
   addItem({...f,qty:1},$("searchMeal").value); renderSearch();
 }
 
+
+
+/* PACKAGED FOODS: online search + nutrition label scan */
+let offTimer=null, offSeq=0;
+function scheduleOffSearch(){
+  clearTimeout(offTimer);
+  const q=($("searchBox").value||"").trim();
+  if(q.length<3){ $("offResults").innerHTML=""; return; }
+  offTimer=setTimeout(()=>offSearch(q),650);
+}
+async function offSearch(q){
+  const seq=++offSeq;
+  $("offResults").innerHTML='<p class="note" style="margin-top:12px">🌐 Searching packaged foods for \u201C'+esc(q)+'\u201D…</p>';
+  try{
+    const res=await fetch("https://search.openfoodfacts.org/search?q="+encodeURIComponent(q)
+      +"&page_size=8&fields=product_name,brands,code,nutriments,serving_quantity");
+    const data=await res.json();
+    if(seq!==offSeq) return;
+    const hits=(data.hits||[]).filter(h=>h.product_name && h.nutriments && h.nutriments["energy-kcal_100g"]);
+    if(!hits.length){ $("offResults").innerHTML='<p class="note" style="margin-top:12px">🌐 No packaged match online. Scan the nutrition label instead — that always works.</p>'; return; }
+    window._off=hits;
+    $("offResults").innerHTML='<h3>🌐 Packaged foods online</h3>'+hits.map((h,i)=>{
+      const n=h.nutriments;
+      const brand=Array.isArray(h.brands)?h.brands[0].replace(/^[a-z]{2}:/,""):(h.brands||"");
+      return '<div class="food"><div style="flex:1;min-width:140px"><div style="font-weight:700;font-size:14.5px">'+esc((brand?brand+" ":"")+h.product_name)+'</div>'
+        +'<div style="font-size:12px;color:var(--muted)">100g: '+r0(n["energy-kcal_100g"])+' kcal · P '+r1(n["proteins_100g"]||0)+'g · C '+r1(n["carbohydrates_100g"]||0)+'g · F '+r1(n["fat_100g"]||0)+'g</div></div>'
+        +'<button class="addbtn" style="background:var(--green2);color:#fff;border:none;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer" onclick="pickOff('+i+')">Add</button></div>';
+    }).join("");
+  }catch(e){
+    if(seq===offSeq) $("offResults").innerHTML='<p class="note" style="margin-top:12px">🌐 Online search unavailable right now. Label scan still works.</p>';
+  }
+}
+function pickOff(i){
+  const h=window._off[i]; if(!h) return;
+  const n=h.nutriments;
+  const brand=Array.isArray(h.brands)?h.brands[0].replace(/^[a-z]{2}:/,""):(h.brands||"");
+  window._barcode={name:((brand?brand+" ":"")+h.product_name).trim(),
+    per100:{kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0}};
+  const servingG=parseFloat(h.serving_quantity)||100;
+  $("barcodePanel").innerHTML='<div class="usual" style="margin-top:8px"><div><div style="font-weight:800;font-size:15px">'+esc(window._barcode.name)+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">Per 100g: '+r0(window._barcode.per100.kcal)+' kcal · P '+r1(window._barcode.per100.protein)+'g</div></div></div>'
+    +'<div class="row"><div><label>How much (grams)</label><input type="number" id="barcodeGrams" value="'+servingG+'" inputmode="numeric" oninput="barcodePreview()"></div>'
+    +'<div><label>&nbsp;</label><div id="barcodeKcal" style="font-weight:800;font-size:17px;padding-top:12px"></div></div></div>'
+    +'<button class="btn" onclick="addBarcode()">Add to '+esc($("searchMeal").value)+'</button>';
+  barcodePreview();
+  $("barcodePanel").scrollIntoView({behavior:"smooth",block:"center"});
+}
+function onLabelPhoto(e){
+  const file=e.target.files[0]; if(!file) return;
+  if(!S.apiKey){ $("labelPanel").innerHTML='<p class="note" style="margin-top:10px">Add your Gemini key in Settings first — label reading uses Flash vision.</p>'; return; }
+  const img=new Image();
+  img.onload=async()=>{
+    const scale=Math.min(1,1280/Math.max(img.width,img.height));
+    const c=document.createElement("canvas");
+    c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    const b64=c.toDataURL("image/jpeg",0.85).split(",")[1];
+    $("labelPanel").innerHTML='<p class="note" style="margin-top:10px">🏷️ Reading the label…</p>';
+    try{
+      const prompt="This is a packaged food nutrition label (likely Indian). Extract exactly what is printed. "
+        +"Reply ONLY with JSON: {\"name\": product name if visible else \"Packaged food\", \"serving_g\": serving size in grams or ml as number or null, "
+        +"\"per100\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number}, "
+        +"\"per_serving\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number} or null}. "
+        +"If only per-serving values are printed and serving_g is known, compute per100 from them. If only per 100g, set per_serving null. "
+        +"Use 0 for fibre if not printed. Do not invent values not derivable from the label.";
+      const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
+        method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+        body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:"image/jpeg",data:b64}}]}],
+          generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:600}})});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+      const text=data.candidates[0].content.parts.map(x=>x.text||"").join("");
+      const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+      if(!parsed.per100 || !parsed.per100.kcal) throw new Error("nolabel");
+      window._barcode={name:parsed.name||"Packaged food",per100:parsed.per100};
+      const servingG=parsed.serving_g||100;
+      $("labelPanel").innerHTML='<div class="usual" style="margin-top:8px"><div>'
+        +'<input type="text" id="labelName" value="'+esc(window._barcode.name)+'" style="margin:0 0 5px;font-weight:800">'
+        +'<div style="font-size:12px;color:var(--muted)">Label per 100g: '+r0(parsed.per100.kcal)+' kcal · P '+r1(parsed.per100.protein||0)+'g · C '+r1(parsed.per100.carbs||0)+'g · F '+r1(parsed.per100.fat||0)+'g — check against the pack</div></div></div>'
+        +'<div class="row"><div><label>How much (grams)</label><input type="number" id="barcodeGrams" value="'+servingG+'" inputmode="numeric" oninput="barcodePreview()"></div>'
+        +'<div><label>&nbsp;</label><div id="barcodeKcal" style="font-weight:800;font-size:17px;padding-top:12px"></div></div></div>'
+        +'<button class="btn" onclick="addLabelFood()">Add to '+esc($("searchMeal").value)+' &amp; save product</button>';
+      barcodePreview();
+    }catch(err){
+      $("labelPanel").innerHTML='<p class="note" style="margin-top:10px">⚠️ '+(err.message==="nolabel"
+        ?"Couldn't read nutrition values from that photo. Try again closer, flat and well-lit, with the nutrition table filling the frame."
+        :"Label scan failed ("+esc(err.message)+").")+'</p>';
+    }
+  };
+  img.src=URL.createObjectURL(file);
+}
+function addLabelFood(){
+  const nameEl=$("labelName");
+  if(nameEl && nameEl.value.trim()) window._barcode.name=nameEl.value.trim();
+  addBarcode();
+  $("labelPanel").innerHTML="";
+}
 
 /* BARCODE (Open Food Facts) + AI COACH */
 let barcodeStream=null;
@@ -885,7 +987,7 @@ async function lookupBarcode(code){
     barcodePreview();
   }catch(e){
     panel.innerHTML='<p class="note" style="margin-top:10px">⚠️ '+(e.message==="notfound"
-      ?"This product isn't in Open Food Facts yet. Add it once as a custom food below — it'll be saved for next time."
+      ?"This product isn't in the online database yet. Tap 🏷️ Scan nutrition label below and photograph the back of the pack — Katori reads it and saves the product forever."
       :"Couldn't fetch nutrition for that barcode. Check your connection or add it as a custom food below.")+'</p>';
   }
 }
