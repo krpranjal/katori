@@ -522,7 +522,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.6 · Best Models First, Cloudflare Last Resort</p>
+      <p class="note">Katori v3.5.7 · Gemini Flash First (20/day), Then Chain</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1689,9 +1689,9 @@ Reply with ONLY valid JSON, no markdown, in exactly this shape:
 complexity is simple (1-2 clear items), moderate (3-4 items) or complex (5+ items, mixed/hidden items, or hard to judge portions).
 confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
 }
-async function callGeminiOnce(model, prompt, timeoutMs){
-  // Provider chain first (NVIDIA -> OpenRouter); Gemini council only if no provider keys
-  const active=PROVIDERS.filter(pr=>pr.key());
+async function callGeminiOnce(model, prompt, timeoutMs, geminiFirst){
+  // Gemini Flash first while its 20/day free quota lasts (best accuracy), then provider chain
+  const active=geminiFirst?[]:PROVIDERS.filter(pr=>pr.key());
   if(active.length){
     const errors=[];
     for(const pr of active){
@@ -1742,7 +1742,7 @@ async function callGeminiOnce(model, prompt, timeoutMs){
   const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
     protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,sugar:+i.sugar||0,sodium:+i.sodium||0,potassium:+i.potassium||0,confidence:i.confidence||"medium",qty:1}));
   if(!items.length) throw new Error("No food recognised — try a clearer, top-down photo.");
-  return {items, complexity:parsed.complexity||"moderate"};
+  return {items, complexity:parsed.complexity||"moderate", provider:geminiFirst?"Gemini Flash":undefined};
 }
 async function callGemini(model, prompt){
   const timeoutMs = model===CARBON ? 60000 : 45000;
@@ -1753,6 +1753,13 @@ async function callGemini(model, prompt){
     $("snapStatus").textContent=label+"… ("+secs+"s)"+(secs>=20?" — free-tier queues can be slow, hang on":"");
   },1000);
   try{
+    if(model===FLASH&&S.apiKey&&!(S.geminiQuotaUntil&&Date.now()<S.geminiQuotaUntil)){
+      try{ return await callGeminiOnce(model,prompt,timeoutMs,true); }
+      catch(e){
+        if(/quota|429|exceeded/i.test(e.message)){ S.geminiQuotaUntil=Date.now()+12*3600*1000; save(); }
+        window._geminiError=e.message;
+      }
+    }
     try{ return await callGeminiOnce(model,prompt,timeoutMs); }
     catch(e){
       if(/Timed out|Network error|HTTP 5/.test(e.message)){
