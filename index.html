@@ -178,6 +178,7 @@ body.dark .btn.ghost{background:transparent}
       <div style="height:9px"></div>
       <div class="row">
         <input type="text" id="coachQ" placeholder="Ask anything: post-workout meal under ₹100?" style="flex:3;margin:0">
+        <button class="btn accent" style="flex:none;width:54px;padding:15px 0" onclick="coachMic()" aria-label="Ask coach by voice">🎤</button>
         <button class="btn" style="flex:1" onclick="coachAsk('custom')">Ask</button>
       </div>
       <div id="coachOut"></div>
@@ -395,7 +396,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.5 · Packaged Foods</p>
+      <p class="note">Katori v2.5.1 · Coach Mic</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1164,8 +1165,30 @@ function addVoiceItems(){
 }
 window.onNativeVoiceResult=function(text,error){
   if(error){ toast("Mic: "+error+" — you can type it instead"); return; }
-  if(text){ $("voiceText").value=text; resolveVoice(parseFoodSentence(text)); }
+  if(!text) return;
+  if(window._voiceTarget==="coach"){
+    window._voiceTarget=null;
+    $("coachQ").value=text;
+    coachAsk('custom');
+  }else{
+    $("voiceText").value=text; resolveVoice(parseFoodSentence(text));
+  }
 };
+function coachMic(){
+  window._voiceTarget="coach";
+  if(window.KatoriNative && window.KatoriNative.startVoice){
+    toast("🎤 Listening… ask your coach anything");
+    window.KatoriNative.startVoice();
+    return;
+  }
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ toast("Voice isn't available here — type your question"); $("coachQ").focus(); return; }
+  const rec=new SR(); rec.lang="en-IN"; rec.interimResults=false;
+  toast("🎤 Listening… ask your coach anything");
+  rec.onresult=e=>{ window.onNativeVoiceResult(e.results[0][0].transcript,null); };
+  rec.onerror=e=>{ window._voiceTarget=null; toast("Mic error: "+e.error); };
+  rec.start();
+}
 function voiceAdd(){
   if(window.KatoriNative && window.KatoriNative.startVoice){
     toast("🎤 Listening… say e.g. '2 roti and 1 katori dal'");
