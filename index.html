@@ -169,6 +169,8 @@ body.dark .btn.ghost{background:transparent}
         <div class="row2"><span>Protein</span><div class="track"><div class="fill" id="barProtein" style="background:#ffd166;width:0%"></div></div><span class="val" id="mProtein">0g</span></div>
         <div class="row2"><span>Carbs</span><div class="track"><div class="fill" id="barCarbs" style="background:#7ee2b8;width:0%"></div></div><span class="val" id="mCarbs">0g</span></div>
         <div class="row2"><span>Fat</span><div class="track"><div class="fill" id="barFat" style="background:#ffb59d;width:0%"></div></div><span class="val" id="mFat">0g</span></div>
+        <div class="row2"><span>Sugar</span><div class="track"><div class="fill" id="barSugar" style="background:#ff9ecb;width:0%"></div></div><span class="val" id="mSugar">0g</span></div>
+        <div class="row2"><span>Sodium</span><div class="track"><div class="fill" id="barSodium" style="background:#a8c8ff;width:0%"></div></div><span class="val" id="mSodium">0mg</span></div>
         <div class="row2"><span>Fibre</span><div class="track"><div class="fill" id="barFibre" style="background:#b8e986;width:0%"></div></div><span class="val" id="mFibre">0g</span></div>
       </div>
       <p class="note" id="proteinNote" style="margin:13px 0 0;color:rgba(255,255,255,.92);font-weight:600"></p>
@@ -374,6 +376,14 @@ body.dark .btn.ghost{background:transparent}
       <p class="note" style="margin:10px 0 0">Your typed numbers are never changed by the app. Rest-day targets only apply on the days you tick.</p>
     </div>
     <div class="card">
+      <h2>🔔 Smart reminders</h2>
+      <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remLunch" style="width:20px;height:20px"> 🍽️ Lunch not logged (2:00 pm)</label>
+      <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remProtein" style="width:20px;height:20px"> 💪 Protein check (8:00 pm)</label>
+      <label style="display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink);padding:7px 0"><input type="checkbox" id="remWater" style="width:20px;height:20px"> 💧 Water nudges (12, 4 &amp; 7 pm)</label>
+      <button class="btn" style="margin-top:9px" onclick="saveReminders()">Save reminders</button>
+      <p class="note" style="margin:10px 0 0">Notifications need the Katori APK and notification permission. Protein reminder uses your latest synced numbers.</p>
+    </div>
+    <div class="card">
       <h2>Photo AI (Gemini)</h2>
       <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
       <label>Gemini API key</label>
@@ -393,7 +403,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.7.1 · Camera Fix</p>
+      <p class="note">Katori v2.8 · Reminders + Sugar/Sodium</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -436,6 +446,10 @@ body.dark .btn.ghost{background:transparent}
     <div class="row">
       <input type="number" id="cfCarbs" placeholder="Carbs g" inputmode="decimal">
       <input type="number" id="cfFat" placeholder="Fat g" inputmode="decimal">
+    </div>
+    <div class="row">
+      <input type="number" id="cfSugar" placeholder="Sugar g (optional)" inputmode="decimal">
+      <input type="number" id="cfSodium" placeholder="Sodium mg (optional)" inputmode="numeric">
     </div>
     <button class="btn" onclick="addCustom()">Add to meal &amp; save</button>
     <div style="height:8px"></div>
@@ -565,7 +579,7 @@ if(!("autoTargets" in S)) S.autoTargets=true;
 if(!S.councilMigrated){ if(S.model==="gemini-3.8-flash") S.model="auto"; S.councilMigrated=true; }
 const save = () => localStorage.setItem("katori_v1", JSON.stringify(S));
 const dayLogs = d => S.logs[d] || [];
-const totals = d => dayLogs(d).reduce((a,i)=>({kcal:a.kcal+i.kcal*i.qty,protein:a.protein+i.protein*i.qty,carbs:a.carbs+i.carbs*i.qty,fat:a.fat+i.fat*i.qty,fibre:a.fibre+(i.fibre||0)*i.qty}),{kcal:0,protein:0,carbs:0,fat:0,fibre:0});
+const totals = d => dayLogs(d).reduce((a,i)=>({kcal:a.kcal+i.kcal*i.qty,protein:a.protein+i.protein*i.qty,carbs:a.carbs+i.carbs*i.qty,fat:a.fat+i.fat*i.qty,fibre:a.fibre+(i.fibre||0)*i.qty,sugar:a.sugar+(i.sugar||0)*i.qty,sodium:a.sodium+(i.sodium||0)*i.qty}),{kcal:0,protein:0,carbs:0,fat:0,fibre:0,sugar:0,sodium:0});
 const r0 = n => Math.round(n), r1 = n => Math.round(n*10)/10;
 
 let toastTimer=null;
@@ -639,6 +653,9 @@ function renderToday(){
   $("mCarbs").textContent=r0(t.carbs)+" / "+tg.carbs+"g";
   $("mFat").textContent=r0(t.fat)+" / "+tg.fat+"g";
   $("mFibre").textContent=r0(t.fibre)+" / "+tg.fibre+"g";
+  bar("barSugar",t.sugar,50); bar("barSodium",t.sodium,2300);
+  $("mSugar").textContent=r0(t.sugar)+" / 50g";
+  $("mSodium").textContent=r0(t.sodium)+" / 2300mg";
   const pLeft=tg.protein-t.protein;
   $("proteinNote").textContent = pLeft>0 ? "💪 "+r0(pLeft)+"g protein to go — you've got this" : "✅ Protein target smashed. Great work!";
   const meals=[["Breakfast","🌅"],["Lunch","☀️"],["Dinner","🌙"],["Snacks","🍎"]];
@@ -867,7 +884,7 @@ function addFromSearch(idx){
 function addCustom(){
   const name=$("cfName").value.trim(); if(!name) return toast("Give it a name first");
   const f={name,portion:$("cfPortion").value.trim()||"1 serving",
-    kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0};
+    kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0,sugar:+$("cfSugar").value||0,sodium:+$("cfSodium").value||0};
   S.customFoods.unshift(f); save(); document.getElementById('customModal').classList.remove('on');
   addItem({...f,qty:1},$("searchMeal").value); renderSearch();
 }
@@ -926,7 +943,7 @@ function pickOff(i){
   const n=h.nutriments;
   const brand=Array.isArray(h.brands)?h.brands[0].replace(/^[a-z]{2}:/,""):(h.brands||"");
   window._barcode={name:((brand?brand+" ":"")+h.product_name).trim(),
-    per100:{kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0}};
+    per100:{kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000}};
   const servingG=parseFloat(h.serving_quantity)||100;
   $("barcodePanel").innerHTML='<div class="usual" style="margin-top:8px"><div><div style="font-weight:800;font-size:15px">'+esc(window._barcode.name)+'</div>'
     +'<div style="font-size:12px;color:var(--muted)">Per 100g: '+r0(window._barcode.per100.kcal)+' kcal · P '+r1(window._barcode.per100.protein)+'g</div></div></div>'
@@ -950,10 +967,10 @@ function onLabelPhoto(e){
     try{
       const prompt="This is a packaged food nutrition label (likely Indian). Extract exactly what is printed. "
         +"Reply ONLY with JSON: {\"name\": product name if visible else \"Packaged food\", \"serving_g\": serving size in grams or ml as number or null, "
-        +"\"per100\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number}, "
+        +"\"per100\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number, \"sugar\": number, \"sodium\": number (mg)}, "
         +"\"per_serving\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number} or null}. "
         +"If only per-serving values are printed and serving_g is known, compute per100 from them. If only per 100g, set per_serving null. "
-        +"Use 0 for fibre if not printed. Do not invent values not derivable from the label.";
+        +"Sugar = total sugars g per 100g. Sodium = mg per 100g (if label gives salt g, sodium mg = salt g x 400). Use 0 for fibre/sugar/sodium if not printed. Do not invent values not derivable from the label.";
       const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
         method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
         body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:"image/jpeg",data:b64}}]}],
@@ -1032,7 +1049,7 @@ async function lookupBarcode(code){
     const data=await res.json();
     if(data.status!==1 || !data.product) throw new Error("notfound");
     const pr=data.product, n=pr.nutriments||{};
-    const per100={kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0};
+    const per100={kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000};
     if(!per100.kcal) throw new Error("nonutrition");
     const name=((pr.brands?pr.brands.split(",")[0]+" ":"")+(pr.product_name||"Packaged food")).trim();
     const servingG=parseFloat(pr.serving_quantity)||100;
@@ -1061,9 +1078,9 @@ function addBarcode(){
   if(!(g>0)) return toast("Enter grams first");
   const f=g/100;
   const item={name:b.name,portion:g+" grams (barcode)",kcal:b.per100.kcal*f,protein:b.per100.protein*f,
-    carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,qty:1};
+    carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,sugar:(b.per100.sugar||0)*f,sodium:(b.per100.sodium||0)*f,qty:1};
   if(!S.customFoods.some(c=>c.name===b.name)){
-    S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre});
+    S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0});
   }
   addItem(item,$("searchMeal").value);
   $("barcodePanel").innerHTML=""; renderSpeed();
@@ -1558,6 +1575,23 @@ function syncNative(){
   }
 }
 
+
+/* SMART REMINDERS */
+function saveReminders(){
+  S.reminders={lunch:$("remLunch").checked,protein:$("remProtein").checked,water:$("remWater").checked};
+  save();
+  if(window.KatoriNative && KatoriNative.setReminders){
+    KatoriNative.setReminders(S.reminders.lunch,S.reminders.protein,S.reminders.water);
+    toast("🔔 Reminders saved — allow notifications if asked");
+  }else{
+    toast("Saved. Reminders fire from the Katori APK — install/update it to activate.");
+  }
+}
+function renderReminderSettings(){
+  const r=S.reminders||{};
+  $("remLunch").checked=!!r.lunch; $("remProtein").checked=!!r.protein; $("remWater").checked=!!r.water;
+}
+
 /* INSIGHTS PACK */
 function effectiveTargets(dateStr){
   const tg={...S.targets};
@@ -1707,7 +1741,7 @@ function renderSettings(){
     $("pGoal").value=p.goal; $("pPace").value=p.pace; $("pProteinPerKg").value=String(p.proteinPerKg);
   }
   $("pAuto").checked = S.autoTargets!==false;
-  renderMealGoalSettings();
+  renderMealGoalSettings(); renderReminderSettings();
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
