@@ -202,6 +202,22 @@ body.dark .btn.ghost{background:transparent}
       <button class="btn accent" onclick="show('settings',document.querySelector('nav button[data-view=settings]'))">Set up now</button>
     </div>
     <div class="card" id="mealsCard"></div>
+    <div class="card" id="backupBanner" style="display:none;background:#fff7e6;border:1.5px solid #f5a623">
+      <h2>☁️ Backup due</h2>
+      <p class="note" style="margin:0 0 10px" id="backupText"></p>
+      <button class="btn accent" onclick="exportData()">Export backup now</button>
+    </div>
+    <div class="card">
+      <h2>😴 Sleep <span style="color:var(--muted);font-size:13px;font-weight:700" id="sleepLabel"></span></h2>
+      <div style="display:flex;gap:9px;align-items:center">
+        <span style="font-size:13px;color:var(--muted)">Slept</span>
+        <input type="time" id="sleepBed" value="01:15" style="flex:1;padding:11px">
+        <span style="font-size:13px;color:var(--muted)">Woke</span>
+        <input type="time" id="sleepWake" value="08:45" style="flex:1;padding:11px">
+      </div>
+      <button class="btn" style="margin-top:10px" onclick="saveSleep()">Save sleep</button>
+      <p class="note" style="margin:9px 0 0">Your routine: bed ~1:00–1:30 am, wake 8:00–9:30 am. ☕ Caffeine cutoff <b>5:00 pm</b> (8h before bed) — chai/coffee after that gets flagged.</p>
+    </div>
     <div class="card">
       <h2>💊 Supplements <span style="color:var(--muted);font-size:13px;font-weight:700" id="suppLabel"></span></h2>
       <div id="suppList"></div>
@@ -295,6 +311,11 @@ body.dark .btn.ghost{background:transparent}
       <h2>🧂 Sodium &amp; potassium — last 7 days</h2>
       <div id="sodiumTrend"></div>
       <p class="note" style="margin:10px 0 0">Goal: sodium under 2300mg, potassium near 3500mg, Na:K ratio under 0.7 for the slimmest face. Mess days usually spike sodium — banana, curd and dal pull potassium up.</p>
+    </div>
+    <div class="card">
+      <h2>📋 Weekly AI report</h2>
+      <div id="weeklyAiReport"><p class="note" style="margin:0">Coach reads your last 7 days — calories, protein, sodium, potassium, supplements, sleep, weight — and gives a verdict + one fix. Best on Sunday.</p></div>
+      <button class="btn accent" style="margin-top:11px" onclick="generateWeeklyReport()">Generate this week's report</button>
     </div>
     <div class="card">
       <h2>🤳 Face progress</h2>
@@ -408,6 +429,7 @@ body.dark .btn.ghost{background:transparent}
       <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supMultiOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Multivitamin + Vitamin D3 (after lunch)</span><input type="time" id="supMultiTime" value="14:30" style="width:118px;padding:9px"></div>
       <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supOmegaOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Omega-3 fish oil (after dinner)</span><input type="time" id="supOmegaTime" value="21:30" style="width:118px;padding:9px"></div>
       <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supCreatineOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Creatine (night)</span><input type="time" id="supCreatineTime" value="22:30" style="width:118px;padding:9px"></div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 0"><input type="checkbox" id="supMagnesiumOn" style="width:20px;height:20px"><span style="flex:1;font-size:14px">Magnesium glycinate (before sleep)</span><input type="time" id="supMagnesiumTime" value="00:30" style="width:118px;padding:9px"></div>
       <button class="btn" style="margin-top:9px" onclick="saveReminders()">Save reminders</button>
       <p class="note" style="margin:10px 0 0">Notifications need the Katori APK and notification permission. Protein reminder uses your latest synced numbers.</p>
     </div>
@@ -431,7 +453,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.0.1 · Face Photo Fix</p>
+      <p class="note">Katori v3.1 · Sleep, Backup, Weekly Report</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -710,14 +732,20 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater(); renderSupplements(); renderBalance();
+  renderWater(); renderSupplements(); renderBalance(); renderSleep(); renderBackupBanner();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function addItem(item,meal){
   if(!S.logs[curDate]) S.logs[curDate]=[];
   S.logs[curDate].push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),meal:meal||"Lunch",qty:1,...item});
-  save(); toast("Added "+item.name+" ✓");
+  save();
+  const hr=new Date().getHours();
+  if(/chai|coffee/i.test(item.name) && hr>=17 && curDate===todayKey()){
+    toast("☕ Added — but past your 5 pm caffeine cutoff. Sleep at 1 am may suffer.");
+  }else{
+    toast("Added "+item.name+" ✓");
+  }
 }
 function delItem(id){
   const idx=dayLogs(curDate).findIndex(i=>i.id===id); if(idx<0) return;
@@ -1644,7 +1672,8 @@ function syncNative(){
 const SUPPLEMENTS=[
  {id:"multi",name:"Multivitamin + Vitamin D3",when:"after lunch",defTime:"14:30"},
  {id:"omega",name:"Omega-3 fish oil",when:"after dinner",defTime:"21:30"},
- {id:"creatine",name:"Creatine",when:"night",defTime:"22:30"}
+ {id:"creatine",name:"Creatine",when:"night",defTime:"22:30"},
+ {id:"magnesium",name:"Magnesium glycinate",when:"before sleep",defTime:"00:30"}
 ];
 function suppConfig(){
   const c=S.suppReminders||{};
@@ -1678,7 +1707,8 @@ function saveReminders(){
   S.suppReminders={
     multi:{on:$("supMultiOn").checked,time:$("supMultiTime").value||"14:30"},
     omega:{on:$("supOmegaOn").checked,time:$("supOmegaTime").value||"21:30"},
-    creatine:{on:$("supCreatineOn").checked,time:$("supCreatineTime").value||"22:30"}
+    creatine:{on:$("supCreatineOn").checked,time:$("supCreatineTime").value||"22:30"},
+    magnesium:{on:$("supMagnesiumOn").checked,time:$("supMagnesiumTime").value||"00:30"}
   };
   save(); renderSupplements();
   if(window.KatoriNative && KatoriNative.setReminders){
@@ -1686,6 +1716,7 @@ function saveReminders(){
     if(KatoriNative.setSupplementReminder){
       const cfg=suppConfig();
       cfg.forEach((x,i)=>KatoriNative.setSupplementReminder(x.name,x.when,x.time,x.on,201+i));
+      if(KatoriNative.setBackupReminder)KatoriNative.setBackupReminder();
     }
     toast("🔔 Reminders saved — allow notifications if asked");
   }else{
@@ -1699,6 +1730,7 @@ function renderReminderSettings(){
   $("supMultiOn").checked=cfg[0].on; $("supMultiTime").value=cfg[0].time;
   $("supOmegaOn").checked=cfg[1].on; $("supOmegaTime").value=cfg[1].time;
   $("supCreatineOn").checked=cfg[2].on; $("supCreatineTime").value=cfg[2].time;
+  $("supMagnesiumOn").checked=cfg[3].on; $("supMagnesiumTime").value=cfg[3].time;
 }
 
 
@@ -1788,7 +1820,7 @@ function addFacePhoto(file){
     const prev=totals(y.toISOString().slice(0,10));
     const photos=facePhotos().filter(x=>x.date!==curDate);
     photos.push({date:curDate,img:data,prevSodium:r0(prev.sodium),prevPotassium:r0(prev.potassium),
-      weight:(S.weights&&S.weights[curDate])||null});
+      weight:(S.weights&&S.weights[curDate])||null,sleep:(S.sleep&&S.sleep[curDate])?S.sleep[curDate].hours:null});
     photos.sort((a,b)=>a.date<b.date?-1:1);
     S.facePhotos=photos.slice(-60);
     try{ save(); }catch(e){ toast("Storage full — delete old face photos"); return; }
@@ -1814,7 +1846,7 @@ function renderFacePhotos(){
   if(photos.length>=2 && first.date!==last.date){
     const cell=x=>'<div style="flex:1;text-align:center"><img src="'+x.img+'" style="width:100%;border-radius:16px;aspect-ratio:3/4;object-fit:cover">'
       +'<div style="font-size:12px;font-weight:700;margin-top:6px">'+x.date+'</div>'
-      +'<div style="font-size:11.5px;color:var(--muted)">prev day Na '+x.prevSodium+'mg'+(x.weight?" · "+x.weight+"kg":"")+'</div></div>';
+      +'<div style="font-size:11.5px;color:var(--muted)">prev day Na '+x.prevSodium+'mg'+(x.sleep?" · sleep "+x.sleep+"h":"")+(x.weight?" · "+x.weight+"kg":"")+'</div></div>';
     cmp.innerHTML='<div style="display:flex;gap:11px">'+cell(first)+cell(last)+'</div>'
       +'<p class="note" style="margin:9px 0 0">First vs latest. Compare jawline and cheek puffiness — and check whether high-sodium days match puffier mornings.</p>';
   }else{
@@ -1826,6 +1858,69 @@ function renderFacePhotos(){
     +'<div style="font-size:10.5px;color:var(--muted)">Na '+x.prevSodium+'mg</div>'
     +'<button onclick="deleteFacePhoto(\''+x.date+'\')" style="position:absolute;top:5px;right:5px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:99px;width:26px;height:26px;cursor:pointer">✕</button></div>'
   ).join("");
+}
+
+
+/* SLEEP LOG (routine: bed ~1:15 am, wake ~8:45 am) */
+function sleepHours(bed,wake){
+  const [bh,bm]=bed.split(":").map(Number), [wh,wm]=wake.split(":").map(Number);
+  let mins=(wh*60+wm)-(bh*60+bm);
+  if(mins<=0)mins+=1440;
+  return Math.round(mins/6)/10;
+}
+function saveSleep(){
+  if(!S.sleep)S.sleep={};
+  const bed=$("sleepBed").value||"01:15", wake=$("sleepWake").value||"08:45";
+  const hrs=sleepHours(bed,wake);
+  S.sleep[curDate]={bed,wake,hours:hrs};
+  save(); renderSleep();
+  toast("😴 "+hrs+"h sleep saved"+(hrs>=7?" — solid. Face will thank you.":" — short night, expect puffiness + hunger today."));
+}
+function renderSleep(){
+  const sl=(S.sleep||{})[curDate];
+  if(sl){ $("sleepBed").value=sl.bed; $("sleepWake").value=sl.wake;
+    $("sleepLabel").textContent=sl.hours+"h"+(sl.hours>=7?" ✅":" ⚠️ short");
+  }else{
+    $("sleepLabel").textContent="not logged yet";
+  }
+}
+/* BACKUP REMINDER */
+function renderBackupBanner(){
+  const last=S.lastBackup||0;
+  const days=last?Math.floor((Date.now()-last)/86400000):999;
+  const show=days>=7;
+  $("backupBanner").style.display=show?"block":"none";
+  if(show)$("backupText").textContent=last
+    ? "Last backup was "+days+" days ago. One tap exports everything — save it to Drive or WhatsApp-to-self."
+    : "Your logs, face photos and streaks live only on this phone. Export a backup and keep it in Drive or WhatsApp-to-self.";
+}
+/* WEEKLY AI REPORT */
+async function generateWeeklyReport(){
+  const box=$("weeklyAiReport");
+  if(!S.apiKey){ box.innerHTML='<p class="note">Add your Gemini key in Settings first.</p>'; return; }
+  box.innerHTML='<p class="note">Coach is reading your week…</p>';
+  const rows=[];
+  for(let i=6;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    const key=d.toISOString().slice(0,10);
+    const t=totals(key);
+    const sup=S.suppTaken&&S.suppTaken[key]?Object.values(S.suppTaken[key]).filter(Boolean).length:0;
+    const sl=S.sleep&&S.sleep[key]?S.sleep[key].hours+"h":"-";
+    const w=S.weights&&S.weights[key]?S.weights[key]+"kg":"-";
+    rows.push(key+": "+r0(t.kcal)+" kcal, protein "+r0(t.protein)+"g, sodium "+r0(t.sodium)+"mg, potassium "+r0(t.potassium)+"mg, sugar "+r0(t.sugar)+"g, supplements "+sup+"/4, sleep "+sl+", weight "+w);
+  }
+  const tg=effectiveTargets(todayKey());
+  const prompt="You are Katori Coach. User: hostel student, mess food + packaged food, gym daily, goal "+(S.profile?S.profile.goal:"fitness")
+    +", targets "+tg.kcal+" kcal / "+tg.protein+"g protein. Cares about sodium (face puffiness), supplements (multivitamin+D3, omega-3, creatine, magnesium), sleep 1am-8:45am.\nLast 7 days:\n"
+    +rows.join("\n")
+    +"\nWrite a weekly report under 160 words: 1) verdict line, 2) what went well (bullets), 3) biggest leak, 4) ONE specific fix for next week. Friendly, direct, no medical advice beyond general nutrition.";
+  try{
+    const text=await callGeminiPlain(prompt);
+    box.innerHTML='<div style="font-size:14px;line-height:1.55;white-space:pre-wrap">'+text.replace(/</g,"&lt;")+'</div>';
+    S.lastWeeklyReport={date:todayKey(),text}; save();
+  }catch(e){
+    box.innerHTML='<p class="note">Report failed: '+e.message+'</p>';
+  }
 }
 
 /* INSIGHTS PACK */
@@ -2083,6 +2178,7 @@ function saveTargets(){
 }
 function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
+  S.lastBackup=Date.now(); save(); renderBackupBanner();
   const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
 }
