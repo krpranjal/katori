@@ -220,6 +220,16 @@ body.dark .btn.ghost{background:transparent}
       <p class="note" style="margin:9px 0 0">Your routine: bed ~1:00–1:30 am, wake 8:00–9:30 am. ☕ Caffeine cutoff <b>5:00 pm</b> (8h before bed) — chai/coffee after that gets flagged.</p>
     </div>
     <div class="card">
+      <h2>✨ Glow — skin &amp; hair <span style="color:var(--muted);font-size:13px;font-weight:700" id="glowLabel"></span></h2>
+      <div id="uvBody" style="background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;margin:7px 0">
+        <b style="font-size:14.5px">☀️ Sunscreen check</b>
+        <p class="note" style="margin:5px 0 0" id="uvText">Tap to check UV at your location.</p>
+        <button class="btn ghost" style="margin-top:9px" onclick="checkUV(true)">📍 Check UV index</button>
+      </div>
+      <div id="glowList"></div>
+      <p class="note" style="margin:8px 0 0">AM / PM / hair checklist. Defaults for now — tell Jhaantu your products to personalise.</p>
+    </div>
+    <div class="card">
       <h2>💊 Supplements <span style="color:var(--muted);font-size:13px;font-weight:700" id="suppLabel"></span></h2>
       <div id="suppList"></div>
       <p class="note" style="margin:8px 0 0">Tap when taken. Reminders + times in Settings → Smart reminders.</p>
@@ -500,16 +510,16 @@ body.dark .btn.ghost{background:transparent}
         5. Paste key + resource name above, model gpt-4o-mini, Save, Test all providers.<br>
         Cost: ~$0.001-0.003 per photo → $100 lasts years at 4 meals/day. Paid-tier quota, no free-tier congestion.</p>
       </details>
-      <label>🥇 NVIDIA NIM key (recommended — free, ~40 req/min, no daily quota wall)</label>
+      <label>🥈 NVIDIA NIM key (second after Gemini — free, ~40 req/min, no daily quota wall)</label>
       <input type="password" id="nvidiaKey" placeholder="nvapi-… from build.nvidia.com" autocomplete="off">
-      <label>🥈 OpenRouter key (backup — free vision models, 50/day)</label>
+      <label>🥉 OpenRouter key (backup — free vision models, 50/day)</label>
       <input type="password" id="openrouterKey" placeholder="sk-or-… from openrouter.ai/keys" autocomplete="off">
-      <label>🥉 Gemini API key (last fallback)</label>
+      <label>🥇 Gemini API key (first — best accuracy, 20 free photos/day, resets ~1:30 pm IST)</label>
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
-      <p class="note" style="margin:8px 0 0">Katori tries NVIDIA first, then OpenRouter, then Gemini — if one queues or hits quota, the next answers. Keys stay on this phone and are excluded from backups.</p>
+      <p class="note" style="margin:8px 0 0">Order: Gemini Flash first while its 20/day lasts → NVIDIA → OpenRouter → Cloudflare last resort. If one queues or hits quota, the next answers. Keys stay on this phone and are excluded from backups.</p>
       <label>Model routing</label>
       <select id="apiModel">
-        <option value="auto">⚡ Auto chain — NVIDIA Nemotron VL → OpenRouter Gemma 4 → Gemini Council (recommended)</option>
+        <option value="auto">⚡ Auto chain — Gemini Flash (20/day) → NVIDIA Nemotron VL → OpenRouter → Cloudflare last (recommended)</option>
         <option value="gemini-3.8-flash">Gemini 3.8 Flash — recommended for food photos (fast, ~$0.50/mo)</option>
         <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — newer, free tier (~$1/mo)</option>
         <option value="gemini-4-neon">Gemini 4 Neon — stronger reasoning (~$2/mo)</option>
@@ -522,7 +532,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.7 · Gemini Flash First (20/day), Then Chain</p>
+      <p class="note">Katori v3.5.8 · Gemini Quota-Reset Fix</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -801,7 +811,7 @@ function renderToday(){
   $("mealsCard").innerHTML=html;
   $("setupBanner").style.display = S.profile ? "none" : "block";
   $("stepsInput").value=S.steps[curDate]||""; $("weightInput").value=S.weights[curDate]||"";
-  renderWater(); renderSupplements(); renderBalance(); renderSleep(); renderBackupBanner(); maybeAutoDriveBackup();
+  renderWater(); renderSupplements(); renderGlow(); renderBalance(); renderSleep(); renderBackupBanner(); maybeAutoDriveBackup();
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
@@ -1744,6 +1754,22 @@ async function callGeminiOnce(model, prompt, timeoutMs, geminiFirst){
   if(!items.length) throw new Error("No food recognised — try a clearer, top-down photo.");
   return {items, complexity:parsed.complexity||"moderate", provider:geminiFirst?"Gemini Flash":undefined};
 }
+function geminiQuotaResetAt(message){
+  // Prefer Google's own "retry in 15h25m…" delay; otherwise next midnight Pacific (free-tier reset).
+  const m=String(message||"").match(/retry in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?/i);
+  if(m&&(m[1]||m[2]||m[3])){
+    const ms=((+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0))*1000;
+    if(ms>0) return Date.now()+ms+60000; // 1 min buffer past the reset
+  }
+  const fmt=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",hour:"2-digit",minute:"2-digit",hour12:false});
+  let t=Date.now()+5*60000;
+  for(let i=0;i<330;i++){
+    const parts={}; fmt.formatToParts(new Date(t)).forEach(p=>parts[p.type]=p.value);
+    if((parts.hour==="00"||parts.hour==="24")&&+parts.minute<5) return t;
+    t+=5*60000;
+  }
+  return Date.now()+12*3600*1000;
+}
 async function callGemini(model, prompt){
   const timeoutMs = model===CARBON ? 60000 : 45000;
   const label = (S.nvidiaKey||S.openrouterKey) ? "⚡ AI is looking at your meal" : model===CARBON ? "⚖️ Carbon is verifying every item" : model===HYDROGEN ? "⚖️ Hydrogen is verifying every item" : "⚡ Flash is looking at your meal";
@@ -1756,7 +1782,7 @@ async function callGemini(model, prompt){
     if(model===FLASH&&S.apiKey&&!(S.geminiQuotaUntil&&Date.now()<S.geminiQuotaUntil)){
       try{ return await callGeminiOnce(model,prompt,timeoutMs,true); }
       catch(e){
-        if(/quota|429|exceeded/i.test(e.message)){ S.geminiQuotaUntil=Date.now()+12*3600*1000; save(); }
+        if(/quota|429|exceeded/i.test(e.message)){ S.geminiQuotaUntil=geminiQuotaResetAt(e.message); save(); }
         window._geminiError=e.message;
       }
     }
@@ -2007,6 +2033,70 @@ function toggleSupplement(id){
   S.suppTaken[curDate][id]=!S.suppTaken[curDate][id];
   save(); renderSupplements();
   if(S.suppTaken[curDate][id])toast("💊 Taken. Consistency compounds.");
+}
+
+/* GLOW: SKIN, HAIR, UV */
+const GLOW_DEFAULTS=[
+ {id:"am_cleanse",group:"🌅 AM skin",name:"Cleanser / face wash"},
+ {id:"am_moist",group:"🌅 AM skin",name:"Moisturiser"},
+ {id:"am_spf",group:"🌅 AM skin",name:"Sunscreen (if UV says yes)"},
+ {id:"pm_cleanse",group:"🌙 PM skin",name:"Cleanser"},
+ {id:"pm_active",group:"🌙 PM skin",name:"Treatment / active (tonight's)"},
+ {id:"pm_moist",group:"🌙 PM skin",name:"Moisturiser"},
+ {id:"hair_wash",group:"💇 Hair",name:"Hair wash (scheduled days)"},
+ {id:"hair_oil",group:"💇 Hair",name:"Hair oil / mask"},
+ {id:"hair_serum",group:"💇 Hair",name:"Leave-in / serum"}
+];
+function renderGlow(){
+  if(!S.glowTaken)S.glowTaken={};
+  const taken=S.glowTaken[curDate]||{};
+  const done=GLOW_DEFAULTS.filter(x=>taken[x.id]).length;
+  $("glowLabel").textContent=done+"/"+GLOW_DEFAULTS.length+" done";
+  let lastGroup="";
+  $("glowList").innerHTML=GLOW_DEFAULTS.map(x=>{
+    const head=x.group!==lastGroup?'<p class="note" style="margin:11px 0 2px;font-weight:800;color:var(--ink)">'+x.group+'</p>':"";
+    lastGroup=x.group;
+    return head+'<button onclick="toggleGlow(\''+x.id+'\')" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(taken[x.id]?"var(--green3)":"var(--surface2)")+';border:1.5px solid '+(taken[x.id]?"var(--green)":"var(--line)")+';border-radius:14px;padding:12px 14px;margin:6px 0;cursor:pointer;font-family:inherit;text-align:left">'
+      +'<span style="font-size:18px">'+(taken[x.id]?"✅":"⬜")+'</span>'
+      +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b></span></button>';
+  }).join("");
+}
+function toggleGlow(id){
+  if(!S.glowTaken)S.glowTaken={};
+  if(!S.glowTaken[curDate])S.glowTaken[curDate]={};
+  S.glowTaken[curDate][id]=!S.glowTaken[curDate][id];
+  save(); renderGlow();
+}
+function uvAdvice(uv){
+  if(uv<3)return {icon:"🟢",text:"UV "+uv.toFixed(1)+" (low) — sunscreen optional today. Moisturiser with SPF is enough for short trips out."};
+  if(uv<6)return {icon:"🟡",text:"UV "+uv.toFixed(1)+" (moderate) — apply sunscreen if you'll be outdoors 30+ minutes."};
+  if(uv<8)return {icon:"🟠",text:"UV "+uv.toFixed(1)+" (high) — YES, apply SPF 30+ before going out. Reapply after 2 hours outside."};
+  if(uv<11)return {icon:"🔴",text:"UV "+uv.toFixed(1)+" (very high) — YES, SPF 50, reapply every 2 hours, seek shade 11am-3pm."};
+  return {icon:"🟣",text:"UV "+uv.toFixed(1)+" (extreme) — SPF 50+, reapply every 2 hours, avoid midday sun."};
+}
+async function fetchUV(lat,lon){
+  const url="https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+"&hourly=uv_index&timezone=auto&forecast_days=1";
+  const r=await fetch(url); if(!r.ok)throw new Error("weather service HTTP "+r.status);
+  const d=await r.json();
+  const times=d.hourly.time, uvs=d.hourly.uv_index;
+  const now=new Date(); const key=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0")+"T"+String(now.getHours()).padStart(2,"0")+":00";
+  let idx=times.indexOf(key); if(idx<0)idx=Math.min(now.getHours(),uvs.length-1);
+  const uv=uvs[idx]||0, peak=Math.max.apply(null,uvs), peakHour=times[uvs.indexOf(peak)].slice(11,16);
+  const a=uvAdvice(uv);
+  $("uvText").innerHTML=a.icon+" <b>"+a.text+"</b><br>Peak today: UV "+peak.toFixed(1)+" around "+peakHour+". Checked "+now.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+".";
+  S.lastUV={uv:uv,at:Date.now()}; save();
+}
+function checkUV(manual){
+  const el=$("uvText");
+  if(!navigator.geolocation){ el.textContent="Location not available on this device."; return; }
+  el.textContent="📍 Getting your location…";
+  navigator.geolocation.getCurrentPosition(
+    pos=>{ S.geo={lat:pos.coords.latitude,lon:pos.coords.longitude}; save();
+      el.textContent="☀️ Checking UV index…";
+      fetchUV(pos.coords.latitude,pos.coords.longitude).catch(e=>{ el.textContent="Couldn't fetch UV ("+e.message+"). Tap to retry."; }); },
+    err=>{ if(S.geo){ el.textContent="Using last saved location…"; fetchUV(S.geo.lat,S.geo.lon).catch(()=>{ el.textContent="Allow location permission to check UV."; }); }
+           else el.textContent="Allow location permission to check UV — Katori only uses it for the UV index."; },
+    {timeout:12000,maximumAge:600000});
 }
 
 /* SMART REMINDERS */
