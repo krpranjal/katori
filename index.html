@@ -225,18 +225,19 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Daily targets</h2>
-      <p class="note">Auto-calculated from your profile — or override here. Calories and macros are linked (protein 4 kcal/g · carbs 4 kcal/g · fat 9 kcal/g): change calories and macros scale with your split; change any macro and calories recalculate. They can never disagree.</p>
+      <p class="note">Auto-calculated from your profile — or set your own. Your numbers are never changed automatically. Protein 4 kcal/g · carbs 4 kcal/g · fat 9 kcal/g, and targets only save when macros account for exactly 100% of your calories.</p>
       <div class="row">
-        <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric" oninput="targetKcalChanged()"></div>
-        <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric" oninput="targetMacroChanged()"></div>
+        <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric" oninput="validateTargets()"></div>
+        <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric" oninput="validateTargets()"></div>
       </div>
       <div class="row">
-        <div><label>Carbs (g)</label><input type="number" id="tCarbs" inputmode="numeric" oninput="targetMacroChanged()"></div>
-        <div><label>Fat (g)</label><input type="number" id="tFat" inputmode="numeric" oninput="targetMacroChanged()"></div>
+        <div><label>Carbs (g)</label><input type="number" id="tCarbs" inputmode="numeric" oninput="validateTargets()"></div>
+        <div><label>Fat (g)</label><input type="number" id="tFat" inputmode="numeric" oninput="validateTargets()"></div>
       </div>
       <div><label>Fibre (g, minimum — counted inside carbs)</label><input type="number" id="tFibre" inputmode="numeric"></div>
       <p class="note" id="targetSplit" style="background:#eef6f0;border-radius:10px;padding:10px"></p>
-      <button class="btn" onclick="saveTargets()">Save targets</button>
+      <button class="btn" id="saveTargetsBtn" onclick="saveTargets()">Save targets</button>
+      <div id="targetSuggestion"></div>
     </div>
     <div class="card">
       <h2>Photo AI (Gemini)</h2>
@@ -256,7 +257,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.1 · Model Council edition</p>
+      <p class="note">Katori v1.2.2 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -636,7 +637,7 @@ function renderSettings(){
   $("pAuto").checked = S.autoTargets!==false;
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
-  renderTargetSplit(S.targets);
+  validateTargets();
   $("apiKey").value=S.apiKey;
   const sel=$("apiModel");
   if(![...sel.options].some(o=>o.value===S.model)){
@@ -644,59 +645,94 @@ function renderSettings(){
   }
   sel.value=S.model;
 }
-/* Linked targets: kcal = 4*protein + 4*carbs + 9*fat, always. */
+/* Target validation: numbers are NEVER auto-changed.
+   Save is blocked until 4*protein + 4*carbs + 9*fat === kcal (exactly 100%). */
 function readTargets(){
   return {kcal:+$("tKcal").value||0, protein:+$("tProtein").value||0,
           carbs:+$("tCarbs").value||0, fat:+$("tFat").value||0, fibre:+$("tFibre").value||0};
 }
 function writeTargets(t){
   $("tKcal").value=t.kcal; $("tProtein").value=t.protein; $("tCarbs").value=t.carbs;
-  $("tFat").value=t.fat; $("tFibre").value=t.fibre; renderTargetSplit(t);
+  $("tFat").value=t.fat; $("tFibre").value=t.fibre; validateTargets();
 }
-function renderTargetSplit(t){
-  const el=$("targetSplit"); if(!el) return;
-  const total=t.protein*4+t.carbs*4+t.fat*9;
-  if(total<=0){ el.textContent=""; return; }
-  const pc=n=>Math.round(n/total*100);
-  el.innerHTML="Macros add up to <b>"+total+" kcal</b> = protein "+t.protein+"g×4 ("+pc(t.protein*4)+"%) + carbs "+
-    t.carbs+"g×4 ("+pc(t.carbs*4)+"%) + fat "+t.fat+"g×9 ("+pc(t.fat*9)+"%). Fibre "+t.fibre+"g is a minimum inside your carbs.";
-}
-function targetKcalChanged(){
-  const kcal=+$("tKcal").value;
-  if(!(kcal>=800)) return; // let them finish typing; save validates
-  const cur=readTargets();
-  const curTotal=cur.protein*4+cur.carbs*4+cur.fat*9;
-  let protein, carbs, fat;
-  if(curTotal>0){
-    // keep the current macro split, scale grams to the new calorie level
-    protein=Math.round(cur.protein*4/curTotal*kcal/4);
-    fat=Math.round(cur.fat*9/curTotal*kcal/9);
-    carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4));
-  } else {
-    protein=Math.round(kcal*0.30/4); fat=Math.round(kcal*0.25/9);
-    carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4));
+function suggestMacros(kcal, protein, carbs, fat){
+  // Keep the user's kcal and protein exactly; suggest carbs/fat for the remainder,
+  // preserving their current carbs:fat calorie ratio. Integer grams, exact total.
+  const remaining=kcal-protein*4;
+  if(remaining<0) return null;
+  const ratio=(carbs*4+fat*9)>0 ? (carbs*4)/(carbs*4+fat*9) : 0.7;
+  let best=null;
+  for(let f=0; f<=Math.floor(remaining/9); f++){
+    const rest=remaining-f*9;
+    if(rest%4!==0) continue;
+    const c=rest/4;
+    const score=Math.abs(c*4/Math.max(1,remaining)-ratio);
+    if(!best||score<best.score) best={carbs:c,fat:f,score};
   }
-  const exact=protein*4+carbs*4+fat*9;
-  writeTargets({kcal:exact,protein,carbs,fat,fibre:Math.round(exact/1000*14)});
-  $("tKcal").value=kcal; // keep what they typed; save snaps to exact macro sum
-  renderTargetSplit({protein,carbs,fat,fibre:+$("tFibre").value||0});
+  return best;
 }
-function targetMacroChanged(){
+function validateTargets(){
   const t=readTargets();
-  const kcal=t.protein*4+t.carbs*4+t.fat*9;
-  $("tKcal").value=kcal;
-  if(kcal>=800) $("tFibre").value=Math.round(kcal/1000*14);
-  renderTargetSplit({...t,fibre:+$("tFibre").value||0});
+  const el=$("targetSplit"), sug=$("targetSuggestion"), btn=$("saveTargetsBtn");
+  if(!el) return false;
+  const total=t.protein*4+t.carbs*4+t.fat*9;
+  const pct=t.kcal>0?total/t.kcal*100:0;
+  const diff=total-t.kcal;
+  const exact=t.kcal>=800&&t.kcal<=8000&&t.protein>0&&t.carbs>=0&&t.fat>0&&diff===0;
+  if(btn) btn.disabled=!exact;
+  if(t.kcal<=0){ el.textContent="Enter your calorie target and macros."; if(sug)sug.innerHTML=""; return false; }
+  const pc=n=>total>0?Math.round(n/total*100):0;
+  let msg="Protein "+t.protein+"g×4 + carbs "+t.carbs+"g×4 + fat "+t.fat+"g×9 = <b>"+total+" kcal</b>"+
+    " ("+pc(t.protein*4)+"% / "+pc(t.carbs*4)+"% / "+pc(t.fat*9)+"%) of your <b>"+t.kcal+" kcal</b> target = <b>"+pct.toFixed(1)+"%</b>.";
+  if(diff===0){
+    msg+=" ✅ Exactly 100% — ready to save.";
+    el.style.background="#eef6f0";
+  } else if(diff<0){
+    msg+=" ⚠️ <b>"+Math.abs(diff)+" kcal ("+(100-pct).toFixed(1)+"%) remaining</b> unaccounted. Add macros or lower calories — saving is blocked until it reaches exactly 100%.";
+    el.style.background="#fdf3e7";
+  } else {
+    msg+=" ⚠️ <b>Exceeding by "+diff+" kcal ("+(pct-100).toFixed(1)+"% extra)</b> over 100%. Reduce macros or raise calories — saving is blocked until it is exactly 100%.";
+    el.style.background="#fdecec";
+  }
+  el.innerHTML=msg;
+  if(sug){
+    if(diff===0){ sug.innerHTML=""; }
+    else {
+      const s2=suggestMacros(t.kcal,t.protein,t.carbs,t.fat);
+      if(s2){
+        const fibre=Math.round(t.kcal/1000*14);
+        window._suggestion={carbs:s2.carbs,fat:s2.fat,fibre};
+        sug.innerHTML='<p class="note" style="margin:10px 0 8px">💡 Suggestion to hit exactly <b>'+t.kcal+
+          ' kcal</b> with protein fixed at <b>'+t.protein+'g</b>: carbs <b>'+s2.carbs+'g</b>, fat <b>'+s2.fat+
+          'g</b>, fibre <b>'+fibre+'g</b>. Your calories and protein stay untouched.</p>'+
+          '<button class="btn ghost" onclick="applySuggestion()">Apply suggestion (carbs/fat only)</button>';
+      } else {
+        window._suggestion=null;
+        sug.innerHTML='<p class="note" style="margin:10px 0 0">💡 Protein alone ('+(t.protein*4)+
+          ' kcal) exceeds your '+t.kcal+' kcal target — raise calories or lower protein.</p>';
+      }
+    }
+  }
+  return exact;
+}
+function applySuggestion(){
+  if(!window._suggestion) return;
+  $("tCarbs").value=window._suggestion.carbs;
+  $("tFat").value=window._suggestion.fat;
+  $("tFibre").value=window._suggestion.fibre;
+  validateTargets();
+  toast("Suggestion applied — now exactly 100% ✓");
 }
 function saveTargets(){
   const t=readTargets();
-  const kcal=t.protein*4+t.carbs*4+t.fat*9;
-  if(kcal<800||kcal>8000||t.protein<=0||t.carbs<0||t.fat<=0)
-    return toast("Check targets: macros must add up to 800–8000 kcal");
-  S.targets={kcal,protein:Math.round(t.protein),carbs:Math.round(t.carbs),
-             fat:Math.round(t.fat),fibre:Math.max(0,Math.round(t.fibre))};
-  writeTargets(S.targets);
-  save(); toast("Targets saved: "+kcal+" kcal ✓");
+  const total=t.protein*4+t.carbs*4+t.fat*9;
+  if(!validateTargets()){
+    const diff=total-t.kcal;
+    return toast(diff===0?"Check target ranges (800–8000 kcal)":
+      "Not saved: macros are "+Math.abs(diff)+" kcal "+(diff<0?"short of":"over")+" 100%");
+  }
+  S.targets={kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,fibre:Math.max(0,t.fibre)};
+  save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% ✓");
 }
 function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
