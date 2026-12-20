@@ -54,6 +54,8 @@ label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bot
 .qty button{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:#faf8f1;font-size:16px;cursor:pointer}
 .qty b{min-width:34px;text-align:center;font-size:14px}
 .addbtn{background:var(--green2);color:#fff;border:none;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+.qty .addbtn{width:auto;height:auto;min-width:64px;padding:11px 16px;background:var(--green2);color:#fff;border:none;border-radius:11px;font-size:15px;font-weight:800;box-shadow:0 2px 6px rgba(20,90,50,.35)}
+.qty .addbtn:active{transform:scale(.96)}
 .qty input{width:62px;padding:8px 6px;text-align:center}
 .qty select{width:104px;padding:8px 4px}
 .food{flex-wrap:wrap;gap:6px}
@@ -269,7 +271,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.3.0 · Model Council edition</p>
+      <p class="note">Katori v1.3.1 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -574,7 +576,16 @@ function addVoiceItems(){
   });
   $("voicePreview").innerHTML=""; $("voiceText").value="";
 }
+window.onNativeVoiceResult=function(text,error){
+  if(error){ toast("Mic: "+error+" — you can type it instead"); return; }
+  if(text){ $("voiceText").value=text; showVoicePreview(parseFoodSentence(text)); }
+};
 function voiceAdd(){
+  if(window.KatoriNative && window.KatoriNative.startVoice){
+    toast("🎤 Listening… say e.g. '2 roti and 1 katori dal'");
+    window.KatoriNative.startVoice();
+    return;
+  }
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){
     toast("Voice input isn't available inside this app shell — tap the text box and use your keyboard's mic, then Parse");
@@ -587,7 +598,7 @@ function voiceAdd(){
     $("voiceText").value=t;
     showVoicePreview(parseFoodSentence(t));
   };
-  rec.onerror=e=>toast("Mic error: "+e.error+" — you can type it instead");
+  rec.onerror=e=>toast(e.error==="not-allowed"?"Mic blocked: allow microphone permission for this site/app in Settings, or type it instead":"Mic error: "+e.error+" — you can type it instead");
   rec.start();
 }
 
