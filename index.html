@@ -257,7 +257,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.3 · Model Council edition</p>
+      <p class="note">Katori v1.2.4 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -555,7 +555,10 @@ async function analyzePhoto(){
     $("snapStatus").textContent="Check the items, fix quantities, then save:";
     renderSnap();
   }catch(err){
-    $("snapStatus").textContent="⚠️ "+err.message;
+    const m=err.message||"";
+    $("snapStatus").textContent = /prepay|credits are depleted/i.test(m)
+      ? "⚠️ Your Gemini key's project has no prepaid credits, so Google blocked the photo analysis (this is a billing issue on the key, not the app). Fix: open aistudio.google.com/billing and Buy credits (minimum $5), OR create a new API key in a brand-new project with no billing linked for the free tier, then paste that key in Settings → Photo AI. Retrying this key won't work until then."
+      : "⚠️ "+m;
   }finally{ btn.disabled=false; btn.textContent="Analyse photo"; }
 }
 function renderSnap(){
