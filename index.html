@@ -118,6 +118,14 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
 .wg.on{background:linear-gradient(180deg,#7cc4ff,#3b9eff);border-color:#3b9eff}
 .badge{display:inline-block;background:#fff3e8;color:#c24e12;border-radius:99px;padding:6px 12px;font-weight:800;font-size:12.5px;margin:0 6px 8px 0}
 .daychips{display:flex;gap:6px;flex-wrap:wrap}
+body.dark{--bg:#0d1512;--card:#16211b;--ink:#e8f2ec;--muted:#93a89b;--line:#24352b;--green3:#1c3328}
+body.dark input,body.dark select{background:#101a15;color:var(--ink)}
+body.dark .stat,body.dark .daychips label{background:#101a15}
+body.dark nav{background:rgba(22,33,27,.96)}
+body.dark .quick button,body.dark .datebar button,body.dark .chip{background:var(--card);color:var(--ink)}
+body.dark .chip.on{background:var(--green2);color:#fff}
+body.dark .sheet{background:#16211b}
+body.dark .btn.ghost{background:transparent}
 .daychips label{display:flex;align-items:center;gap:5px;background:#f7faf7;border:1.5px solid var(--line);border-radius:99px;padding:8px 12px;font-size:13px;color:var(--ink);cursor:pointer}
 @media (min-width:700px){main,header{max-width:640px}}
 </style>
@@ -383,11 +391,19 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.3 · Barcode + Coach</p>
+      <p class="note">Katori v2.4 · Platform Pack</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
       <button class="btn ghost" onclick="exportData()">Export backup (JSON)</button>
+      <div style="height:8px"></div>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none" onchange="importData(event)">
+      <button class="btn ghost" onclick="document.getElementById('importFile').click()">Import backup</button>
+      <div style="height:8px"></div>
+      <div class="row">
+        <button class="btn ghost" onclick="toggleDark()">🌙 Dark mode</button>
+        <button class="btn ghost" onclick="toggleHindi()">🇮🇳 Hindi UI</button>
+      </div>
       <div style="height:8px"></div>
       <button class="btn ghost" style="color:var(--accent);border-color:var(--accent)" onclick="clearData()">Erase all data</button>
     </div>
@@ -412,11 +428,11 @@ nav button.snap .ic{background:linear-gradient(140deg,#ff6b35,#ff8c42);color:#ff
   </div>
 </div>
 <nav>
-  <button data-view="today" class="on" onclick="show('today',this)"><span class="ic">🏠</span>Today</button>
-  <button data-view="search" onclick="show('search',this)"><span class="ic">🔍</span>Search</button>
-  <button data-view="snap" class="snap" onclick="show('snap',this)"><span class="ic">📸</span>Snap</button>
-  <button data-view="history" onclick="show('history',this)"><span class="ic">📈</span>History</button>
-  <button data-view="settings" onclick="show('settings',this)"><span class="ic">⚙️</span>Settings</button>
+  <button data-view="today" class="on" onclick="show('today',this)"><span class="ic">🏠</span><span data-en="Today" data-hi="आज">Today</span></button>
+  <button data-view="search" onclick="show('search',this)"><span class="ic">🔍</span><span data-en="Search" data-hi="खोजें">Search</span></button>
+  <button data-view="snap" class="snap" onclick="show('snap',this)"><span class="ic">📸</span><span data-en="Snap" data-hi="फोटो">Snap</span></button>
+  <button data-view="history" onclick="show('history',this)"><span class="ic">📈</span><span data-en="History" data-hi="इतिहास">History</span></button>
+  <button data-view="settings" onclick="show('settings',this)"><span class="ic">⚙️</span><span data-en="Settings" data-hi="सेटिंग्स">Settings</span></button>
 </nav>
 <div class="toast" id="toast"></div>
 
@@ -1270,6 +1286,44 @@ function saveSnap(){
 }
 
 
+
+/* PLATFORM PACK: dark, Hindi, import, auto steps, widget */
+function applyPrefs(){
+  document.body.classList.toggle("dark", !!S.dark);
+  document.querySelectorAll("[data-hi]").forEach(el=>{ el.textContent = S.hindi ? el.dataset.hi : el.dataset.en; });
+}
+function toggleDark(){ S.dark=!S.dark; save(); applyPrefs(); toast(S.dark?"🌙 Dark mode on":"☀️ Light mode on"); }
+function toggleHindi(){ S.hindi=!S.hindi; save(); applyPrefs(); toast(S.hindi?"🇮🇳 Hindi UI on":"English UI on"); }
+function importData(ev){
+  const file=ev.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(reader.result);
+      if(!data || typeof data!=="object" || !("logs" in data)) throw new Error("bad");
+      if(!confirm("Replace current Katori data with this backup?")) return;
+      S=Object.assign(S,data); save(); applyPrefs(); renderToday(); renderSettings();
+      toast("Backup imported ✓");
+    }catch(e){ toast("That file isn't a Katori backup"); }
+  };
+  reader.readAsText(file);
+}
+window.onNativeSteps=function(n){
+  n=parseInt(n); if(!(n>=0)) return;
+  if(curDate===todayStr() && n>(S.steps[curDate]||0)){
+    S.steps[curDate]=n; save(); renderToday();
+  }
+};
+function syncNative(){
+  if(window.KatoriNative){
+    if(KatoriNative.requestSteps) KatoriNative.requestSteps();
+    if(KatoriNative.updateWidget){
+      const t=totals(todayStr()), tg=effectiveTargets(todayStr());
+      KatoriNative.updateWidget(String(r0(tg.kcal-t.kcal)), String(r0(Math.max(0,tg.protein-t.protein))), String(r0(t.kcal)));
+    }
+  }
+}
+
 /* INSIGHTS PACK */
 function effectiveTargets(dateStr){
   const tg={...S.targets};
@@ -1530,7 +1584,7 @@ function exportData(){
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
 
-renderToday();
+applyPrefs(); renderToday(); syncNative();
 async function forceUpdate(){
   toast("Checking for update…");
   try{

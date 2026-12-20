@@ -1,4 +1,4 @@
-const CACHE = "katori-v18";
+const CACHE = "katori-v19";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
