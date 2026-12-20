@@ -54,6 +54,9 @@ label{font-size:12px;font-weight:600;color:var(--muted);display:block;margin-bot
 .qty button{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:#faf8f1;font-size:16px;cursor:pointer}
 .qty b{min-width:34px;text-align:center;font-size:14px}
 .addbtn{background:var(--green2);color:#fff;border:none;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer}
+.qty input{width:62px;padding:8px 6px;text-align:center}
+.qty select{width:104px;padding:8px 4px}
+.food{flex-wrap:wrap;gap:6px}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);
   display:flex;padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:10}
 nav button{flex:1;background:none;border:none;font-size:11px;color:var(--muted);cursor:pointer;padding:4px 0;font-weight:600}
@@ -124,6 +127,13 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
         <option>Breakfast</option><option selected>Lunch</option><option>Dinner</option><option>Snacks</option>
       </select>
       <input type="text" id="searchBox" placeholder="Search dal, roti, paneer, poha…" oninput="renderSearch()">
+      <div style="display:flex;gap:8px;margin-top:4px">
+        <button class="btn accent" style="flex:1" onclick="voiceAdd()">🎤 Say what you ate</button>
+      </div>
+      <input type="text" id="voiceText" placeholder="…or type it: 2 roti, 1 katori dal, 150 gram rice" style="margin-top:8px">
+      <button class="btn ghost" onclick="parseVoiceText()">Parse &amp; preview (no API used)</button>
+      <div id="voicePreview"></div>
+      <p class="note" style="margin:8px 0 0">Voice is parsed on your phone against the built-in food list — zero Gemini API usage. Check the preview, then add.</p>
       <div id="searchResults"></div>
     </div>
     <div class="card">
@@ -259,7 +269,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.6 · Model Council edition</p>
+      <p class="note">Katori v1.3.0 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -423,25 +433,65 @@ function saveStepsWeight(){
 }
 
 /* SEARCH */
-let searchQty={};
+let searchSel={}; // key -> {amount, unit}
 function allFoods(){ return [...S.customFoods.map(f=>[f.name,f.portion,f.kcal,f.protein,f.carbs,f.fat,f.fibre||0]),...FOODS]; }
+const UNIT_GRAMS={g:1,oz:28.35,ml:1,katori:180,plate:300,bowl:200,cup:240,glass:250,tbsp:15,tsp:5};
+const UNIT_LABEL={serving:"serving",g:"grams",oz:"oz",ml:"ml",katori:"katori",plate:"plate",bowl:"bowl",cup:"cup",glass:"glass",tbsp:"tbsp",tsp:"tsp"};
+function portionGrams(f){
+  const m=String(f[1]).match(/(\d+(?:\.\d+)?)\s*(g|ml)\b/);
+  if(m) return +m[1];
+  const name=f[0].toLowerCase(), port=String(f[1]).toLowerCase();
+  const byName={"roti":40,"paratha":80,"puri":30,"bhatura":70,"naan":90,"uttapam":150,"samosa":100,
+    "bread pakora":120,"banana":118,"apple":182,"mango":200,"guava":100,"boiled egg":50,"egg white":33,
+    "bread slice":30,"cheese slice":20,"ice cream":100,"veg thali":600,"veg sandwich":150,"maggi":200,
+    "plain dosa":200,"masala dosa":300,"idli":200,"pav bhaji":350,"omelette":120,"dates":30,"almonds":12,
+    "dhokla":120,"medu vada":80,"chilla":160,"thepla":80,"aloo tikki":160,"gulab jamun":100};
+  for(const k in byName) if(name.includes(k)) return byName[k];
+  if(port.includes("katori")) return 180;
+  if(port.includes("plate")) return 300;
+  if(port.includes("bowl")) return 200;
+  if(port.includes("glass")) return 250;
+  if(port.includes("cup")) return 150;
+  if(port.includes("tbsp")) return 15*(parseFloat(port)||1);
+  if(port.includes("tsp")) return 5*(parseFloat(port)||1);
+  if(port.includes("medium")) return 100;
+  if(port.includes("piece")) return 50*(parseFloat(port)||1);
+  return 100;
+}
+function selFor(f){ return searchSel[f[0]] || (searchSel[f[0]]={amount:1,unit:"serving"}); }
+function factorFor(f,sel){
+  const amt=parseFloat(sel.amount);
+  if(!(amt>0)) return 0;
+  if(sel.unit==="serving") return amt;
+  return amt*UNIT_GRAMS[sel.unit]/portionGrams(f);
+}
 function renderSearch(){
   const q=($("searchBox").value||"").toLowerCase().trim();
   const list=allFoods().filter(f=>!q||f[0].toLowerCase().includes(q)).slice(0,40);
   $("searchResults").innerHTML = list.length ? list.map((f,idx)=>{
-    const key=f[0]; const qty=searchQty[key]||1;
-    return '<div class="food"><div><div class="n" style="font-weight:600;font-size:14px">'+esc(f[0])+'</div>'
-      +'<div class="d" style="font-size:12px;color:var(--muted)">'+esc(f[1])+" · "+r0(f[2]*qty)+" kcal · P "+r1(f[3]*qty)+"g</div></div>"
-      +'<div class="qty"><button onclick="bumpQty(\''+esc(key).replace(/'/g,"\\'")+'\',-0.5)">−</button><b>'+qty+'</b>'
-      +'<button onclick="bumpQty(\''+esc(key).replace(/'/g,"\\'")+'\',0.5)">+</button>'
+    const sel=selFor(f), fac=factorFor(f,sel);
+    const units=Object.keys(UNIT_LABEL).map(u=>'<option value="'+u+'"'+(sel.unit===u?' selected':'')+'>'+
+      (u==="serving"?esc(f[1]):UNIT_LABEL[u])+'</option>').join("");
+    return '<div class="food"><div style="flex:1;min-width:130px"><div style="font-weight:600;font-size:14px">'+esc(f[0])+'</div>'
+      +'<div style="font-size:12px;color:var(--muted)" id="skcal'+idx+'">'+esc(f[1])+' ≈ '+portionGrams(f)+'g · <b>'+r0(f[2]*fac)+' kcal</b> · P '+r1(f[3]*fac)+'g</div></div>'
+      +'<div class="qty"><input type="number" inputmode="decimal" step="any" min="0" value="'+sel.amount+'" onchange="setSel('+idx+',\'amount\',this.value)" oninput="setSel('+idx+',\'amount\',this.value,true)">'
+      +'<select onchange="setSel('+idx+',\'unit\',this.value)">'+units+'</select>'
       +'<button class="addbtn" onclick="addFromSearch('+idx+')">Add</button></div></div>';
   }).join("") : '<p class="note">No match. Add it as a custom food below — it\'ll be saved for next time.</p>';
   window._searchList=list;
 }
-function bumpQty(key,d){ searchQty[key]=Math.max(0.5,Math.min(10,(searchQty[key]||1)+d)); renderSearch(); }
+function setSel(idx,field,value,light){
+  const f=window._searchList[idx]; if(!f) return;
+  selFor(f)[field]=value;
+  if(light){ const el=$("skcal"+idx); if(el){ const fac=factorFor(f,selFor(f));
+    el.innerHTML=esc(f[1])+' ≈ '+portionGrams(f)+'g · <b>'+r0(f[2]*fac)+' kcal</b> · P '+r1(f[3]*fac)+'g'; } }
+  else renderSearch();
+}
 function addFromSearch(idx){
-  const f=window._searchList[idx];
-  addItem({name:f[0],portion:f[1],kcal:f[2],protein:f[3],carbs:f[4],fat:f[5],fibre:f[6],qty:searchQty[f[0]]||1},$("searchMeal").value);
+  const f=window._searchList[idx], sel=selFor(f), fac=factorFor(f,sel);
+  if(!(fac>0)) return toast("Enter a quantity first");
+  const label = sel.unit==="serving" ? (sel.amount+" × "+f[1]) : (sel.amount+" "+UNIT_LABEL[sel.unit]);
+  addItem({name:f[0],portion:label,kcal:f[2]*fac,protein:f[3]*fac,carbs:f[4]*fac,fat:f[5]*fac,fibre:(f[6]||0)*fac,qty:1},$("searchMeal").value);
 }
 function addCustom(){
   const name=$("cfName").value.trim(); if(!name) return toast("Give it a name first");
@@ -449,6 +499,96 @@ function addCustom(){
     kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0};
   S.customFoods.unshift(f); save();
   addItem({...f,qty:1},$("searchMeal").value); renderSearch();
+}
+
+/* VOICE / TEXT ADD — parsed locally, zero API usage */
+const NUM_WORDS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
+  half:0.5,ek:1,do:2,teen:3,char:4,paanch:5,chhe:6,saat:7,aath:8,nau:9,das:10,dedh:1.5,adhai:2.5,aadha:0.5};
+function parseFoodSentence(text){
+  const foods=allFoods();
+  const parts=text.toLowerCase().replace(/,/g," and ").split(/\band\b|\baur\b|\+/).map(x=>x.trim()).filter(Boolean);
+  const out=[];
+  for(const part of parts){
+    let amount=null, unit="serving", rest=" "+part+" ";
+    const unitMatch=rest.match(/(\d+(?:\.\d+)?)\s*(grams?|gms?|g|kg|oz|ounces?|ml|katoris?|plates?|bowls?|cups?|glass(?:es)?|tbsp|tablespoons?|tsp|teaspoons?|pieces?|pcs?)\b/);
+    if(unitMatch){
+      amount=parseFloat(unitMatch[1]);
+      let u=unitMatch[2];
+      if(u==="kg"){ amount*=1000; u="g"; }
+      unit={gram:"g",grams:"g",gm:"g",gms:"g",g:"g",oz:"oz",ounce:"oz",ounces:"oz",ml:"ml",
+        katori:"katori",katoris:"katori",plate:"plate",plates:"plate",bowl:"bowl",bowls:"bowl",
+        cup:"cup",cups:"cup",glass:"glass",glasses:"glass",tbsp:"tbsp",tablespoon:"tbsp",tablespoons:"tbsp",
+        tsp:"tsp",teaspoon:"tsp",teaspoons:"tsp",piece:"serving",pieces:"serving",pc:"serving",pcs:"serving"}[u]||"serving";
+      rest=rest.replace(unitMatch[0]," ");
+    }
+    if(amount===null){
+      const numMatch=rest.match(/(\d+(?:\.\d+)?)/);
+      if(numMatch){ amount=parseFloat(numMatch[1]); rest=rest.replace(numMatch[0]," "); }
+    }
+    if(amount===null){
+      for(const w in NUM_WORDS){ if(new RegExp("\\b"+w+"\\b").test(rest)){ amount=NUM_WORDS[w]; rest=rest.replace(new RegExp("\\b"+w+"\\b")," "); break; } }
+    }
+    if(amount===null) amount=1;
+    rest=rest.replace(/\b(i|ate|had|have|eaten|khaya|khaye|of|the|a|an|please|add|log)\b/g," ").trim();
+    if(!rest) continue;
+    // best food match: most name-tokens present, penalise unmatched name tokens
+    const ALIASES={"rice":"Cooked Rice","rajma":"Rajma Curry","paneer":"Paneer (raw)","milk":"Toned Milk",
+      "roti":"Roti / Phulka","egg":"Boiled Egg","eggs":"Boiled Egg","dal":"Dal Tadka","chai":"Masala Chai (with sugar)",
+      "coffee":"Coffee (milk+sugar)","curd":"Curd / Dahi","dahi":"Curd / Dahi","chicken":"Chicken Curry (home)"};
+    let best=null,bestScore=0;
+    if(ALIASES[rest]) best=foods.find(f=>f[0]===ALIASES[rest])||null;
+    if(!best) for(const f of foods){
+      const tokens=f[0].toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(t=>t.length>2);
+      const hits=tokens.filter(t=>rest.includes(t)).length;
+      const score=hits*10-(tokens.length-hits)*3;
+      if(hits>0&&score>bestScore){ best=f; bestScore=score; }
+    }
+    if(best){
+      const fac=factorFor(best,{amount,unit});
+      out.push({food:best,amount,unit,fac,
+        label:unit==="serving"?(amount+" × "+best[1]):(amount+" "+UNIT_LABEL[unit])});
+    } else out.push({unmatched:part});
+  }
+  return out;
+}
+function showVoicePreview(items){
+  window._voiceItems=items;
+  const matched=items.filter(i=>i.food);
+  $("voicePreview").innerHTML = items.length ? items.map(i=> i.food
+    ? '<div class="food"><div><div style="font-weight:600;font-size:14px">'+esc(i.food[0])+'</div>'
+      +'<div style="font-size:12px;color:var(--muted)">'+esc(i.label)+' · '+r0(i.food[2]*i.fac)+' kcal · P '+r1(i.food[3]*i.fac)+'g</div></div></div>'
+    : '<p class="note">⚠️ Couldn\'t match "'+esc(i.unmatched)+'" to the food list — search it manually or add as custom food.</p>'
+  ).join("") + (matched.length?'<button class="btn accent" onclick="addVoiceItems()">Add '+matched.length+' item'+(matched.length>1?'s':'')+' · '+r0(matched.reduce((a,i)=>a+i.food[2]*i.fac,0))+' kcal</button>':'')
+  : '<p class="note">Nothing recognised — try "2 roti and 1 katori dal".</p>';
+}
+function parseVoiceText(){
+  const t=$("voiceText").value.trim();
+  if(!t) return toast("Type or speak what you ate first");
+  showVoicePreview(parseFoodSentence(t));
+}
+function addVoiceItems(){
+  const meal=$("searchMeal").value;
+  (window._voiceItems||[]).filter(i=>i.food).forEach(i=>{
+    addItem({name:i.food[0],portion:i.label,kcal:i.food[2]*i.fac,protein:i.food[3]*i.fac,
+      carbs:i.food[4]*i.fac,fat:i.food[5]*i.fac,fibre:(i.food[6]||0)*i.fac,qty:1},meal);
+  });
+  $("voicePreview").innerHTML=""; $("voiceText").value="";
+}
+function voiceAdd(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    toast("Voice input isn't available inside this app shell — tap the text box and use your keyboard's mic, then Parse");
+    $("voiceText").focus(); return;
+  }
+  const rec=new SR(); rec.lang="en-IN"; rec.interimResults=false;
+  toast("🎤 Listening… say e.g. '2 roti and 1 katori dal'");
+  rec.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    $("voiceText").value=t;
+    showVoicePreview(parseFoodSentence(t));
+  };
+  rec.onerror=e=>toast("Mic error: "+e.error+" — you can type it instead");
+  rec.start();
 }
 
 /* SNAP / PHOTO AI */
