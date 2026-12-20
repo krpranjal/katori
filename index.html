@@ -152,6 +152,10 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
       <select id="snapMeal">
         <option>Breakfast</option><option selected>Lunch</option><option>Dinner</option><option>Snacks</option>
       </select>
+      <label>Anything the photo can't show? (optional)</label>
+      <input type="text" id="snapHint" placeholder="e.g. 2 tsp ghee on dal, no sugar in chai, extra paneer">
+      <label>Total food weight if you weighed it (optional, grams)</label>
+      <input type="number" id="snapWeight" placeholder="e.g. 520" inputmode="numeric">
       <img id="photoPreview" alt="Your meal">
       <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(event)">
       <button class="btn accent" onclick="document.getElementById('photoInput').click()">Take / choose photo</button>
@@ -240,12 +244,13 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
       <label>Model</label>
       <select id="apiModel">
+        <option value="auto">⚖️ Auto Council — Flash first, Carbon verifies complex meals (recommended)</option>
         <option value="gemini-3.8-flash">Gemini 3.8 Flash — recommended for food photos (fast, ~$0.50/mo)</option>
         <option value="gemini-4-hydrogen">Gemini 4 Hydrogen — newer, free tier (~$1/mo)</option>
         <option value="gemini-4-neon">Gemini 4 Neon — stronger reasoning (~$2/mo)</option>
         <option value="gemini-4-carbon">Gemini 4 Carbon — flagship, max reasoning (~$3/mo)</option>
       </select>
-      <p class="note">Costs assume ~4 meal photos/day. Flash measured best for dietary estimation in independent benchmarks; Carbon reasons harder on complex thalis but is slower.</p>
+      <p class="note">Auto Council: easy meals are logged by Flash alone in seconds; complex meals (many items / low confidence) are automatically re-checked by flagship Carbon before you save. Costs assume ~4 meal photos/day and stay well under $10/month either way.</p>
       <button class="btn" onclick="saveApi()">Save key</button>
     </div>
     <div class="card">
@@ -331,10 +336,11 @@ let curDate = todayStr();
 let S = JSON.parse(localStorage.getItem("katori_v1") || "null") || {
   logs:{}, weights:{}, steps:{}, customFoods:[],
   targets:{kcal:2200,protein:150,carbs:250,fat:70,fibre:30},
-  apiKey:"", model:"gemini-3.8-flash"
+  apiKey:"", model:"auto"
 };
 if(!("profile" in S)) S.profile=null;
 if(!("autoTargets" in S)) S.autoTargets=true;
+if(!S.councilMigrated){ if(S.model==="gemini-3.8-flash") S.model="auto"; S.councilMigrated=true; }
 const save = () => localStorage.setItem("katori_v1", JSON.stringify(S));
 const dayLogs = d => S.logs[d] || [];
 const totals = d => dayLogs(d).reduce((a,i)=>({kcal:a.kcal+i.kcal*i.qty,protein:a.protein+i.protein*i.qty,carbs:a.carbs+i.carbs*i.qty,fat:a.fat+i.fat*i.qty,fibre:a.fibre+(i.fibre||0)*i.qty}),{kcal:0,protein:0,carbs:0,fat:0,fibre:0});
@@ -456,33 +462,91 @@ function onPhoto(e){
   };
   img.src=URL.createObjectURL(file);
 }
+const FLASH="gemini-3.8-flash", CARBON="gemini-4-carbon";
+function mealPrompt(extra){
+  const hint=($("snapHint").value||"").trim();
+  const weight=parseFloat($("snapWeight").value);
+  return `You are a nutrition estimator specialising in Indian household food. Analyse this meal photo with extreme care: calories are sensitive and must not be logged inaccurately.
+Identify EVERY distinct food item visible (e.g. dal, sabzi, rice, roti count, salad, curd, sweet, pickle, papad).
+Use scale cues: a standard thali plate is ~27cm, a katori holds ~150-180ml, a roti is ~15cm across, a ladle of dal is ~60ml.
+Count discrete pieces (rotis, idlis, eggs, pieces of paneer/chicken) individually.
+For each item estimate the portion AS SERVED using Indian household units (katori, roti count, ladle, glass, plate) plus approximate grams,
+and estimate calories and macros for that portion as served, including typical home cooking oil/ghee (look for oil sheen on curries).
+Be realistic, not optimistic. If unsure about an item, include it with lower confidence rather than omitting it.` +
+  (hint ? `
+The eater adds this context the photo cannot show: "${hint}". Factor it into your estimates.` : "") +
+  (weight>0 ? `
+The total weight of all food on the plate is ${weight}g. Make your per-item gram estimates sum to approximately this.` : "") +
+  (extra||"") +
+  `
+Reply with ONLY valid JSON, no markdown, in exactly this shape:
+{"complexity":"simple","items":[{"name":"Dal Tadka","portion":"1 katori (~180g)","kcal":170,"protein":8,"carbs":20,"fat":6,"fibre":5,"confidence":"high"}]}
+complexity is simple (1-2 clear items), moderate (3-4 items) or complex (5+ items, mixed/hidden items, or hard to judge portions).
+confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
+}
+async function callGemini(model, prompt){
+  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+    body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:photoMime,data:photoB64}}]}],
+      generationConfig:{responseMimeType:"application/json",temperature:0.2}})
+  });
+  const data=await res.json();
+  if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+  const text=data.candidates[0].content.parts.map(p=>p.text||"").join("");
+  const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+  const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
+    protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,confidence:i.confidence||"medium",qty:1}));
+  if(!items.length) throw new Error("No food recognised — try a clearer, top-down photo.");
+  return {items, complexity:parsed.complexity||"moderate"};
+}
+function needsCouncil(result){
+  const items=result.items;
+  const low=items.filter(i=>i.confidence==="low").length;
+  const med=items.filter(i=>i.confidence==="medium").length;
+  if(result.complexity==="complex") return "complex meal";
+  if(items.length>=5) return items.length+" items on the plate";
+  if(low>=1) return "low confidence on "+low+" item"+(low>1?"s":"");
+  if(items.length>=4 && med>=1) return "several items with uncertain portions";
+  if(med>=3) return "uncertain portions";
+  return null;
+}
 async function analyzePhoto(){
-  if(!S.apiKey){ toast("Add your free Gemini key in Settings first"); return; }
+  if(!S.apiKey){ toast("Add your Gemini key in Settings first"); return; }
   if(!photoB64) return;
   const btn=$("analyzeBtn"); btn.disabled=true; btn.textContent="Analysing…";
-  $("snapStatus").textContent="Identifying items and estimating portions…";
-  const prompt=`You are a nutrition estimator specialising in Indian household food. Analyse this meal photo.
-Identify EVERY distinct food item visible (e.g. dal, sabzi, rice, roti count, salad, curd, sweet).
-For each item estimate the portion AS SERVED using Indian household units (katori, roti count, ladle, glass, plate) plus approximate grams,
-and estimate calories and macros for that portion as served, including typical home cooking oil/ghee.
-Be realistic, not optimistic. If unsure about an item, include it with lower confidence.
-Reply with ONLY valid JSON, no markdown, in exactly this shape:
-{"items":[{"name":"Dal Tadka","portion":"1 katori (~180g)","kcal":170,"protein":8,"carbs":20,"fat":6,"fibre":5,"confidence":"high"}]}
-confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
+  window._councilNote="";
   try{
-    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(S.model)+":generateContent",{
-      method:"POST",
-      headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
-      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:photoMime,data:photoB64}}]}],
-        generationConfig:{responseMimeType:"application/json",temperature:0.2}})
-    });
-    const data=await res.json();
-    if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
-    const text=data.candidates[0].content.parts.map(p=>p.text||"").join("");
-    const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
-    snapItems=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
-      protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,confidence:i.confidence||"medium",qty:1}));
-    if(!snapItems.length) throw new Error("No food recognised — try a clearer, top-down photo.");
+    if(S.model!=="auto"){
+      $("snapStatus").textContent="Identifying items and estimating portions…";
+      const r=await callGemini(S.model, mealPrompt());
+      snapItems=r.items;
+      window._councilNote="🤖 Analysed by "+S.model;
+    } else {
+      $("snapStatus").textContent="⚡ Flash is looking at your meal…";
+      const first=await callGemini(FLASH, mealPrompt());
+      const reason=needsCouncil(first);
+      if(!reason){
+        snapItems=first.items;
+        window._councilNote="⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
+      } else {
+        $("snapStatus").textContent="⚖️ Council called: "+reason+". Carbon is verifying every item…";
+        try{
+          const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
+          const second=await callGemini(CARBON, mealPrompt(
+            "\nA faster model drafted this estimate: "+draft+
+            "\nIndependently re-examine the photo. Correct any missed items, wrong identifications and portion errors. Do not simply copy the draft; your final numbers must be your own best estimate."));
+          const t1=first.items.reduce((a,i)=>a+i.kcal,0), t2=second.items.reduce((a,i)=>a+i.kcal,0);
+          const diff=t1>0?Math.abs(t2-t1)/t1*100:0;
+          snapItems=second.items;
+          window._councilNote="⚖️ Council verdict ("+reason+"): Flash estimated "+r0(t1)+" kcal, Carbon verified "+r0(t2)+" kcal"+
+            (diff>=20 ? " — models disagreed by "+r0(diff)+"%, so double-check quantities before saving." : " — models broadly agree. ✅");
+        }catch(carbonErr){
+          snapItems=first.items;
+          window._councilNote="⚠️ Carbon verification unavailable ("+carbonErr.message+"). Showing Flash's estimate — check quantities carefully.";
+        }
+      }
+    }
     $("snapStatus").textContent="Check the items, fix quantities, then save:";
     renderSnap();
   }catch(err){
@@ -491,7 +555,8 @@ confidence is one of high, medium, low. Numbers only, no units inside numeric fi
 }
 function renderSnap(){
   const tot=snapItems.reduce((a,i)=>a+i.kcal*i.qty,0);
-  $("snapResults").innerHTML = snapItems.map((i,idx)=>
+  $("snapResults").innerHTML = (window._councilNote ? '<p class="note" style="background:#eef6f0;border-radius:10px;padding:10px;margin:10px 0">'+esc(window._councilNote)+'</p>' : "")
+  + snapItems.map((i,idx)=>
     '<div class="food"><div><div style="font-weight:600;font-size:14px">'+esc(i.name)+' <span class="conf">'+esc(i.confidence)+'</span></div>'
     +'<div style="font-size:12px;color:var(--muted)">'+esc(i.portion)+" · "+r0(i.kcal*i.qty)+" kcal · P "+r1(i.protein*i.qty)+"g · C "+r1(i.carbs*i.qty)+"g · F "+r1(i.fat*i.qty)+'g</div></div>'
     +'<div class="qty"><button onclick="bumpSnap('+idx+',-0.5)">−</button><b>'+i.qty+'</b>'
