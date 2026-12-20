@@ -522,7 +522,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.5.3 · JSON Repair for Weak Models</p>
+      <p class="note">Katori v3.5.4 · JSON Repair on Photo Path</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1697,15 +1697,22 @@ async function callGeminiOnce(model, prompt, timeoutMs){
     for(const pr of active){
       try{
         $("snapStatus").textContent="⚡ "+pr.name+" is looking at your meal…";
-        const text=await callOpenAICompat(pr,prompt,photoB64,photoMime,45000,true);
-        const parsed=extractJSON(text);
+        let text=await callOpenAICompat(pr,prompt,photoB64,photoMime,45000,true);
+        let parsed;
+        try{ parsed=extractJSON(text); }catch(_){
+          $ ("snapStatus").textContent="⚡ "+pr.name+" replied in prose — converting to numbers…";
+          text=await callOpenAICompat(pr,
+            "Convert this food analysis into ONLY valid JSON, no other text. Schema: {\"complexity\":\"simple\",\"items\":[{\"name\":string,\"portion\":string,\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"fibre\":number,\"sugar\":number,\"sodium\":number,\"potassium\":number,\"confidence\":\"high\"}]} Estimate missing numbers sensibly for Indian home food. Analysis:\n"+text.slice(0,3000),
+            null,null,45000,true);
+          parsed=extractJSON(text);
+        }
         const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
           protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,
           sugar:+i.sugar||0,sodium:+i.sodium||0,potassium:+i.potassium||0,
           confidence:i.confidence||"medium",qty:1}));
         if(!items.length)throw new Error(pr.name+" recognised no food");
         return {items,complexity:parsed.complexity||"moderate",provider:pr.name};
-      }catch(e){ errors.push(e.message); }
+      }catch(e){ errors.push(pr.name+": "+e.message); }
     }
     if(!S.apiKey)throw new Error(errors.join(" · "));
     window._providerErrors=errors; $("snapStatus").textContent="Providers busy — falling back to Gemini…";
