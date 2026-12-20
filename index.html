@@ -225,7 +225,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Daily targets</h2>
-      <p class="note">Auto-calculated from your profile — or set your own. Your numbers are never changed automatically. Protein 4 kcal/g · carbs 4 kcal/g · fat 9 kcal/g, and targets only save when macros account for exactly 100% of your calories.</p>
+      <p class="note">Auto-calculated from your profile — or set your own. Your numbers are never changed automatically: saving your own targets turns auto-update off, so a weigh-in can't overwrite them (re-enable it in Profile &amp; goal if you want calculated targets again). Protein 4 kcal/g · carbs 4 kcal/g · fat 9 kcal/g, and targets only save when macros account for exactly 100% of your calories.</p>
       <div class="row">
         <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric" oninput="validateTargets()"></div>
         <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric" oninput="validateTargets()"></div>
@@ -257,7 +257,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2.2 · Model Council edition</p>
+      <p class="note">Katori v1.2.3 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -732,7 +732,11 @@ function saveTargets(){
       "Not saved: macros are "+Math.abs(diff)+" kcal "+(diff<0?"short of":"over")+" 100%");
   }
   S.targets={kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,fibre:Math.max(0,t.fibre)};
-  save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% ✓");
+  // Manual targets are the user's exact numbers: turn auto-update off so a
+  // later weigh-in (saveStepsWeight) can never overwrite them.
+  S.autoTargets=false;
+  const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
+  save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
 function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
