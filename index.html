@@ -225,16 +225,17 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Daily targets</h2>
-      <p class="note">Auto-calculated from your profile above — or override manually here anytime.</p>
+      <p class="note">Auto-calculated from your profile — or override here. Calories and macros are linked (protein 4 kcal/g · carbs 4 kcal/g · fat 9 kcal/g): change calories and macros scale with your split; change any macro and calories recalculate. They can never disagree.</p>
       <div class="row">
-        <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric"></div>
-        <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric"></div>
+        <div><label>Calories (kcal)</label><input type="number" id="tKcal" inputmode="numeric" oninput="targetKcalChanged()"></div>
+        <div><label>Protein (g)</label><input type="number" id="tProtein" inputmode="numeric" oninput="targetMacroChanged()"></div>
       </div>
       <div class="row">
-        <div><label>Carbs (g)</label><input type="number" id="tCarbs" inputmode="numeric"></div>
-        <div><label>Fat (g)</label><input type="number" id="tFat" inputmode="numeric"></div>
+        <div><label>Carbs (g)</label><input type="number" id="tCarbs" inputmode="numeric" oninput="targetMacroChanged()"></div>
+        <div><label>Fat (g)</label><input type="number" id="tFat" inputmode="numeric" oninput="targetMacroChanged()"></div>
       </div>
-      <div><label>Fibre (g)</label><input type="number" id="tFibre" inputmode="numeric"></div>
+      <div><label>Fibre (g, minimum — counted inside carbs)</label><input type="number" id="tFibre" inputmode="numeric"></div>
+      <p class="note" id="targetSplit" style="background:#eef6f0;border-radius:10px;padding:10px"></p>
       <button class="btn" onclick="saveTargets()">Save targets</button>
     </div>
     <div class="card">
@@ -255,7 +256,7 @@ nav button.snap .ic{background:var(--accent);color:#fff;width:46px;height:46px;l
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v1.2 · Model Council edition</p>
+      <p class="note">Katori v1.2.1 · Model Council edition</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -607,6 +608,7 @@ function calcTargets(p){
   const protein = Math.round(p.weight * p.proteinPerKg);
   const fat = Math.round(p.weight * 0.9);
   const carbs = Math.max(50, Math.round((kcal - protein*4 - fat*9)/4));
+  kcal = protein*4 + carbs*4 + fat*9; // exact: macros always sum to the calorie target
   const fibre = Math.round(kcal/1000*14);
   S.targets = {kcal, protein, carbs, fat, fibre};
   return {bmr:Math.round(bmr), tdee:Math.round(tdee), kcal, protein, carbs, fat, fibre};
@@ -634,6 +636,7 @@ function renderSettings(){
   $("pAuto").checked = S.autoTargets!==false;
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
+  renderTargetSplit(S.targets);
   $("apiKey").value=S.apiKey;
   const sel=$("apiModel");
   if(![...sel.options].some(o=>o.value===S.model)){
@@ -641,11 +644,61 @@ function renderSettings(){
   }
   sel.value=S.model;
 }
-function saveTargets(){
-  S.targets={kcal:+$("tKcal").value||2200,protein:+$("tProtein").value||150,carbs:+$("tCarbs").value||250,fat:+$("tFat").value||70,fibre:+$("tFibre").value||30};
-  save(); toast("Targets saved ✓");
+/* Linked targets: kcal = 4*protein + 4*carbs + 9*fat, always. */
+function readTargets(){
+  return {kcal:+$("tKcal").value||0, protein:+$("tProtein").value||0,
+          carbs:+$("tCarbs").value||0, fat:+$("tFat").value||0, fibre:+$("tFibre").value||0};
 }
-function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"gemini-3.8-flash"; save(); toast("Key saved on this phone ✓"); }
+function writeTargets(t){
+  $("tKcal").value=t.kcal; $("tProtein").value=t.protein; $("tCarbs").value=t.carbs;
+  $("tFat").value=t.fat; $("tFibre").value=t.fibre; renderTargetSplit(t);
+}
+function renderTargetSplit(t){
+  const el=$("targetSplit"); if(!el) return;
+  const total=t.protein*4+t.carbs*4+t.fat*9;
+  if(total<=0){ el.textContent=""; return; }
+  const pc=n=>Math.round(n/total*100);
+  el.innerHTML="Macros add up to <b>"+total+" kcal</b> = protein "+t.protein+"g×4 ("+pc(t.protein*4)+"%) + carbs "+
+    t.carbs+"g×4 ("+pc(t.carbs*4)+"%) + fat "+t.fat+"g×9 ("+pc(t.fat*9)+"%). Fibre "+t.fibre+"g is a minimum inside your carbs.";
+}
+function targetKcalChanged(){
+  const kcal=+$("tKcal").value;
+  if(!(kcal>=800)) return; // let them finish typing; save validates
+  const cur=readTargets();
+  const curTotal=cur.protein*4+cur.carbs*4+cur.fat*9;
+  let protein, carbs, fat;
+  if(curTotal>0){
+    // keep the current macro split, scale grams to the new calorie level
+    protein=Math.round(cur.protein*4/curTotal*kcal/4);
+    fat=Math.round(cur.fat*9/curTotal*kcal/9);
+    carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4));
+  } else {
+    protein=Math.round(kcal*0.30/4); fat=Math.round(kcal*0.25/9);
+    carbs=Math.max(0,Math.round((kcal-protein*4-fat*9)/4));
+  }
+  const exact=protein*4+carbs*4+fat*9;
+  writeTargets({kcal:exact,protein,carbs,fat,fibre:Math.round(exact/1000*14)});
+  $("tKcal").value=kcal; // keep what they typed; save snaps to exact macro sum
+  renderTargetSplit({protein,carbs,fat,fibre:+$("tFibre").value||0});
+}
+function targetMacroChanged(){
+  const t=readTargets();
+  const kcal=t.protein*4+t.carbs*4+t.fat*9;
+  $("tKcal").value=kcal;
+  if(kcal>=800) $("tFibre").value=Math.round(kcal/1000*14);
+  renderTargetSplit({...t,fibre:+$("tFibre").value||0});
+}
+function saveTargets(){
+  const t=readTargets();
+  const kcal=t.protein*4+t.carbs*4+t.fat*9;
+  if(kcal<800||kcal>8000||t.protein<=0||t.carbs<0||t.fat<=0)
+    return toast("Check targets: macros must add up to 800–8000 kcal");
+  S.targets={kcal,protein:Math.round(t.protein),carbs:Math.round(t.carbs),
+             fat:Math.round(t.fat),fibre:Math.max(0,Math.round(t.fibre))};
+  writeTargets(S.targets);
+  save(); toast("Targets saved: "+kcal+" kcal ✓");
+}
+function saveApi(){ S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   const blob=new Blob([JSON.stringify(S,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
