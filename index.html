@@ -457,10 +457,15 @@ body.dark .btn.ghost{background:transparent}
       </details>
     </div>
     <div class="card">
-      <h2>Photo AI (Gemini)</h2>
+      <h2>Photo AI providers</h2>
       <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
-      <label>Gemini API key</label>
+      <label>🥇 NVIDIA NIM key (recommended — free, ~40 req/min, no daily quota wall)</label>
+      <input type="password" id="nvidiaKey" placeholder="nvapi-… from build.nvidia.com" autocomplete="off">
+      <label>🥈 OpenRouter key (backup — free vision models, 50/day)</label>
+      <input type="password" id="openrouterKey" placeholder="sk-or-… from openrouter.ai/keys" autocomplete="off">
+      <label>🥉 Gemini API key (last fallback)</label>
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
+      <p class="note" style="margin:8px 0 0">Katori tries NVIDIA first, then OpenRouter, then Gemini — if one queues or hits quota, the next answers. Keys stay on this phone and are excluded from backups.</p>
       <label>Model</label>
       <select id="apiModel">
         <option value="auto">⚖️ Auto Council — Flash first, Carbon verifies complex meals (recommended)</option>
@@ -476,7 +481,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.2.2 · Drive Auto-Backup + Key Diagnostics</p>
+      <p class="note">Katori v3.3 · Multi-Provider AI (NVIDIA + OpenRouter + Gemini)</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1067,7 +1072,7 @@ function pickOff(i){
 }
 function onLabelPhoto(e){
   const file=e.target.files[0]; if(!file) return;
-  if(!S.apiKey){ $("labelPanel").innerHTML='<p class="note" style="margin-top:10px">Add your Gemini key in Settings first — label reading uses Flash vision.</p>'; return; }
+  if(!S.apiKey && !S.nvidiaKey && !S.openrouterKey){ $("labelPanel").innerHTML='<p class="note" style="margin-top:10px">Add an AI key in Settings first (NVIDIA recommended).</p>'; return; }
   const img=new Image();
   img.onload=async()=>{
     const scale=Math.min(1,1280/Math.max(img.width,img.height));
@@ -1083,13 +1088,7 @@ function onLabelPhoto(e){
         +"\"per_serving\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number} or null}. "
         +"If only per-serving values are printed and serving_g is known, compute per100 from them. If only per 100g, set per_serving null. "
         +"Sugar = total sugars g per 100g. Sodium = mg per 100g (if label gives salt g, sodium mg = salt g x 400). Use 0 for fibre/sugar/sodium if not printed. Do not invent values not derivable from the label.";
-      const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
-        method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
-        body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:"image/jpeg",data:b64}}]}],
-          generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:600}})});
-      const data=await res.json().catch(()=>({}));
-      if(!res.ok) throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
-      const text=data.candidates[0].content.parts.map(x=>x.text||"").join("");
+      const text=await aiVision(prompt,b64,"image/jpeg");
       const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
       if(!parsed.per100 || !parsed.per100.kcal) throw new Error("nolabel");
       window._barcode={name:parsed.name||"Packaged food",per100:parsed.per100};
@@ -1328,7 +1327,88 @@ function showVoicePreview(items){
   : '<p class="note">Nothing recognised — try "2 roti and 1 katori dal".</p>';
 }
 
-async function callGeminiPlain(prompt, _continued){
+
+/* MULTI-PROVIDER AI: NVIDIA (primary) -> OpenRouter (backup) -> Gemini (fallback) */
+const PROVIDERS=[
+ {id:"nvidia",name:"NVIDIA Nemotron VL",url:"https://integrate.api.nvidia.com/v1/chat/completions",
+  model:"nvidia/nemotron-3.5-super-vl-120b-a12b",key:()=>S.nvidiaKey},
+ {id:"openrouter",name:"OpenRouter Gemma 4",url:"https://openrouter.ai/api/v1/chat/completions",
+  model:"google/gemma-4-31b-it:free",key:()=>S.openrouterKey}
+];
+async function callOpenAICompat(provider,prompt,imageB64,imageMime,timeoutMs,jsonMode){
+  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
+  try{
+    const content=[{type:"text",text:prompt}];
+    if(imageB64)content.push({type:"image_url",image_url:{url:"data:"+imageMime+";base64,"+imageB64}});
+    const body={model:provider.model,messages:[{role:"user",content}],
+      temperature:jsonMode?0.2:0.6,max_tokens:jsonMode?2048:2500};
+    const res=await fetch(provider.url,{method:"POST",signal:ctrl.signal,
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+provider.key()},
+      body:JSON.stringify(body)});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(provider.name+" HTTP "+res.status+": "+
+      ((data.error&&(data.error.message||data.error))||"error"));
+    const text=((data.choices||[])[0]?.message?.content)||"";
+    if(!text)throw new Error(provider.name+" returned empty reply");
+    return text;
+  }catch(e){
+    if(e.name==="AbortError")throw new Error(provider.name+" timed out after "+Math.round(timeoutMs/1000)+"s");
+    throw e;
+  }finally{ clearTimeout(timer); }
+}
+async function aiVision(prompt,b64,mime){
+  const errors=[];
+  for(const pr of PROVIDERS){
+    if(!pr.key())continue;
+    try{ return await callOpenAICompat(pr,prompt,b64,mime,45000,true); }
+    catch(e){ errors.push(e.message); }
+  }
+  if(S.apiKey){
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
+      method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+      body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:mime,data:b64}}]}],
+        generationConfig:{responseMimeType:"application/json",temperature:0.1,maxOutputTokens:1024}})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error(errors.concat("Gemini: "+((data.error&&data.error.message)||res.status)).join(" · "));
+    return ((data.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join("");
+  }
+  throw new Error(errors.length?errors.join(" · "):"No AI key set in Settings");
+}
+async function aiText(prompt,jsonMode){
+  const errors=[];
+  for(const pr of PROVIDERS){
+    if(!pr.key())continue;
+    try{ return await callOpenAICompat(pr,prompt,null,null,45000,jsonMode); }
+    catch(e){ errors.push(e.message); }
+  }
+  if(S.apiKey){
+    try{ return await geminiPlainRaw(prompt,jsonMode); }
+    catch(e){ errors.push("Gemini: "+e.message); }
+  }
+  throw new Error(errors.length?errors.join(" · "):"No AI key set — add NVIDIA/OpenRouter/Gemini key in Settings");
+}
+async function geminiPlainRaw(prompt,jsonMode){
+  const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),45000);
+  try{
+    const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
+      method:"POST",signal:ctrl.signal,
+      headers:{"Content-Type":"application/json","x-goog-api-key":S.apiKey},
+      body:JSON.stringify({contents:[{parts:[{text:prompt}]}],
+        generationConfig:{temperature:jsonMode?0.2:0.6,maxOutputTokens:jsonMode?1024:2500,
+          ...(jsonMode?{responseMimeType:"application/json"}:{})}})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+    const text=((data.candidates||[])[0]?.content?.parts||[]).map(x=>x.text||"").join("");
+    if(!text)throw new Error("empty reply from Gemini");
+    return text;
+  }catch(e){
+    if(e.name==="AbortError")throw new Error("Gemini timed out after 45s (free-tier queue)");
+    throw e;
+  }finally{ clearTimeout(timer); }
+}
+
+async function callGeminiPlain(prompt, _continued){ return aiText(prompt,false); }
+async function _oldCallGeminiPlain(prompt, _continued){
   const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),45000);
   try{
     const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
@@ -1353,7 +1433,8 @@ async function callGeminiPlain(prompt, _continued){
   }finally{ clearTimeout(timer); }
 }
 
-async function callGeminiText(prompt){
+async function callGeminiText(prompt){ const t=await aiText(prompt,true); return JSON.parse(t.replace(/```json|```/g,"").trim()); }
+async function _oldCallGeminiText(prompt){
   const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),30000);
   try{
     const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+FLASH+":generateContent",{
@@ -1492,6 +1573,26 @@ complexity is simple (1-2 clear items), moderate (3-4 items) or complex (5+ item
 confidence is one of high, medium, low. Numbers only, no units inside numeric fields.`;
 }
 async function callGeminiOnce(model, prompt, timeoutMs){
+  // Provider chain first (NVIDIA -> OpenRouter); Gemini council only if no provider keys
+  const active=PROVIDERS.filter(pr=>pr.key());
+  if(active.length){
+    const errors=[];
+    for(const pr of active){
+      try{
+        $("snapStatus").textContent="⚡ "+pr.name+" is looking at your meal…";
+        const text=await callOpenAICompat(pr,prompt,photoB64,photoMime,45000,true);
+        const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
+        const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
+          protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,
+          sugar:+i.sugar||0,sodium:+i.sodium||0,potassium:+i.potassium||0,
+          confidence:i.confidence||"medium",qty:1}));
+        if(!items.length)throw new Error(pr.name+" recognised no food");
+        return {items,complexity:parsed.complexity||"moderate",provider:pr.name};
+      }catch(e){ errors.push(e.message); }
+    }
+    if(!S.apiKey)throw new Error(errors.join(" · "));
+    $("snapStatus").textContent="Providers busy — falling back to Gemini…";
+  }
   const ctrl=new AbortController();
   const timer=setTimeout(()=>ctrl.abort(), timeoutMs);
   let res;
@@ -1515,7 +1616,7 @@ async function callGeminiOnce(model, prompt, timeoutMs){
   try{ parsed=JSON.parse(text.replace(/```json|```/g,"").trim()); }
   catch(e){ throw new Error("The model replied in an unreadable format — tap Analyse to try again."); }
   const items=(parsed.items||[]).map(i=>({name:i.name,portion:i.portion||"1 serving",kcal:+i.kcal||0,
-    protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,confidence:i.confidence||"medium",qty:1}));
+    protein:+i.protein||0,carbs:+i.carbs||0,fat:+i.fat||0,fibre:+i.fibre||0,sugar:+i.sugar||0,sodium:+i.sodium||0,potassium:+i.potassium||0,confidence:i.confidence||"medium",qty:1}));
   if(!items.length) throw new Error("No food recognised — try a clearer, top-down photo.");
   return {items, complexity:parsed.complexity||"moderate"};
 }
@@ -2019,7 +2120,7 @@ async function backupToDrive(manual){
   ensureDriveToken(async()=>{
     try{
       if(manual)toast("☁️ Backing up to Drive…");
-      const _bk=Object.assign({},S); delete _bk.apiKey; const content=JSON.stringify(_bk);
+      const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; const content=JSON.stringify(_bk);
       const existing=await driveFindBackup();
       let r;
       if(existing){
@@ -2230,7 +2331,7 @@ function renderSettings(){
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
-  $("apiKey").value=S.apiKey;
+  $("apiKey").value=S.apiKey; $("nvidiaKey").value=S.nvidiaKey||""; $("openrouterKey").value=S.openrouterKey||"";
   const sel=$("apiModel");
   if(![...sel.options].some(o=>o.value===S.model)){
     const o=document.createElement("option"); o.value=S.model; o.textContent=S.model; sel.appendChild(o);
@@ -2330,10 +2431,10 @@ function saveTargets(){
   const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
   save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
-function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
+function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.nvidiaKey=$("nvidiaKey").value.trim(); S.openrouterKey=$("openrouterKey").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   S.lastBackup=Date.now(); save(); renderBackupBanner();
-  const _bk=Object.assign({},S); delete _bk.apiKey; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
+  const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="katori-backup.json"; a.click();
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
