@@ -170,7 +170,7 @@ body.dark .btn.ghost{background:transparent}
       <button onclick="show('search',document.querySelector('nav button[data-view=search]'));setTimeout(()=>$('searchBox').focus(),250)"><span class="qi">🔍</span><span class="ql">Search</span><br><span class="qs">144 Indian foods</span></button>
     </div>
     <div class="card">
-      <h2>🤖 Katori Coach</h2>
+      <h2>🤖 Katori Coach <button id="coachVoiceBtn" onclick="toggleCoachVoice()" style="float:right;background:var(--green3);color:var(--green);border:none;border-radius:99px;padding:7px 13px;font-weight:800;font-size:12.5px;cursor:pointer;font-family:inherit">🔇 Voice off</button></h2>
       <div class="row">
         <button class="btn ghost" onclick="coachAsk('protein')">💪 Hit my protein</button>
         <button class="btn ghost" onclick="coachAsk('next')">🍽️ What to eat next</button>
@@ -396,7 +396,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v2.5.3 · Coach Fix</p>
+      <p class="note">Katori v2.6 · Voice Coach</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1036,6 +1036,38 @@ function addBarcode(){
   addItem(item,$("searchMeal").value);
   $("barcodePanel").innerHTML=""; renderSpeed();
 }
+
+/* COACH VOICE REPLY (TTS) */
+function coachVoiceLabel(){
+  const b=$("coachVoiceBtn"); if(b) b.textContent=S.coachVoice?"🔊 Voice on":"🔇 Voice off";
+}
+function toggleCoachVoice(){
+  S.coachVoice=!S.coachVoice; save(); coachVoiceLabel();
+  if(S.coachVoice) speakText("Voice replies on. Ask me anything.");
+  else stopSpeaking();
+}
+function cleanForSpeech(text){
+  return text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"")
+    .replace(/\*\*/g,"").replace(/^[-•*]\s*/gm,"")
+    .replace(/\n+/g,". ").replace(/\s+/g," ").trim();
+}
+function speakText(text){
+  const clean=cleanForSpeech(text);
+  if(!clean) return;
+  if(window.KatoriNative && KatoriNative.speak){ KatoriNative.speak(clean); return; }
+  if("speechSynthesis" in window){
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(clean);
+    u.lang=/[\u0900-\u097F]/.test(clean)?"hi-IN":"en-IN";
+    u.rate=1.02;
+    speechSynthesis.speak(u);
+  }
+}
+function stopSpeaking(){
+  if(window.KatoriNative && KatoriNative.stopSpeak) KatoriNative.stopSpeak();
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
 async function coachAsk(kind){
   const out=$("coachOut");
   if(!S.apiKey){ out.innerHTML='<p class="note" style="margin-top:10px">Add your free Gemini key in Settings → Photo AI and the coach wakes up.</p>'; return; }
@@ -1055,7 +1087,11 @@ async function coachAsk(kind){
   try{
     const text=await callGeminiPlain(ctx+"\n\nQuestion: "+q+"\nAnswer in under 120 words, friendly, use bullet points, no medical advice beyond general nutrition.");
     clearInterval(tick);
-    out.innerHTML='<div style="background:#f7faf7;border-radius:16px;padding:14px;margin-top:11px;font-size:14px;line-height:1.55;white-space:pre-wrap">'+esc(text.trim())+'</div>';
+    window._coachLast=text.trim();
+    out.innerHTML='<div style="background:#f7faf7;border-radius:16px;padding:14px;margin-top:11px;font-size:14px;line-height:1.55;white-space:pre-wrap">'+esc(text.trim())+'</div>'
+      +'<div class="row" style="margin-top:9px"><button class="btn ghost" onclick="speakText(window._coachLast||\'\')">🔊 Listen</button>'
+      +'<button class="btn ghost" onclick="stopSpeaking()">⏹ Stop</button></div>';
+    if(S.coachVoice) speakText(text);
   }catch(e){
     clearInterval(tick);
     out.innerHTML='<p class="note" style="margin-top:10px">⚠️ Coach couldn\'t reply ('+esc(e.message||"error")+'). Check your key in Settings.</p>';
@@ -1750,7 +1786,7 @@ function exportData(){
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
 
-applyPrefs(); renderToday(); syncNative();
+applyPrefs(); coachVoiceLabel(); renderToday(); syncNative();
 async function forceUpdate(){
   toast("Checking for update…");
   try{
