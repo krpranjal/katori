@@ -496,7 +496,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.4 · Azure Student Credit Primary</p>
+      <p class="note">Katori v3.4.1 · Azure Student Credit Primary</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1350,8 +1350,6 @@ const PROVIDERS=[
   model:()=>S.azureModel||"gpt-4o-mini",key:()=>S.azureKey&&S.azureResource?S.azureKey:""},
  {id:"nvidia",name:"NVIDIA Nemotron VL",url:"https://integrate.api.nvidia.com/v1/chat/completions",
   model:"nvidia/nemotron-3.5-super-vl-120b-a12b",key:()=>S.nvidiaKey},
- {id:"nvidia2",name:"NVIDIA Llama 3.2 90B Vision",url:"https://integrate.api.nvidia.com/v1/chat/completions",
-  model:"meta/llama-3.2-90b-vision-instruct",key:()=>S.nvidiaKey},
  {id:"openrouter",name:"OpenRouter Gemma 4",url:"https://openrouter.ai/api/v1/chat/completions",
   model:"google/gemma-4-31b-it:free",key:()=>S.openrouterKey},
  {id:"openrouter2",name:"OpenRouter Nemotron VL",url:"https://openrouter.ai/api/v1/chat/completions",
