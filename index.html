@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.8.3 · Sugar/Sodium/Potassium on Every Log Path</p>
+      <p class="note">Katori v3.8.4 · Voice + Barcode Potassium Fix</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1126,7 +1126,7 @@ function pickOff(i){
   const n=h.nutriments;
   const brand=Array.isArray(h.brands)?h.brands[0].replace(/^[a-z]{2}:/,""):(h.brands||"");
   window._barcode={name:((brand?brand+" ":"")+h.product_name).trim(),
-    per100:{kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000}};
+    per100:{kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000,potassium:(n["potassium_100g"]||0)*1000}};
   const servingG=parseFloat(h.serving_quantity)||100;
   $("barcodePanel").innerHTML='<div class="usual" style="margin-top:8px"><div><div style="font-weight:800;font-size:15px">'+esc(window._barcode.name)+'</div>'
     +'<div style="font-size:12px;color:var(--muted)">Per 100g: '+r0(window._barcode.per100.kcal)+' kcal · P '+r1(window._barcode.per100.protein)+'g</div></div></div>'
@@ -1150,10 +1150,10 @@ function onLabelPhoto(e){
     try{
       const prompt="This is a packaged food nutrition label (likely Indian). Extract exactly what is printed. "
         +"Reply ONLY with JSON: {\"name\": product name if visible else \"Packaged food\", \"serving_g\": serving size in grams or ml as number or null, "
-        +"\"per100\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number, \"sugar\": number, \"sodium\": number (mg)}, "
+        +"\"per100\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number, \"sugar\": number, \"sodium\": number (mg), \"potassium\": number (mg)}, "
         +"\"per_serving\": {\"kcal\": number, \"protein\": number, \"carbs\": number, \"fat\": number, \"fibre\": number} or null}. "
         +"If only per-serving values are printed and serving_g is known, compute per100 from them. If only per 100g, set per_serving null. "
-        +"Sugar = total sugars g per 100g. Sodium = mg per 100g (if label gives salt g, sodium mg = salt g x 400). Use 0 for fibre/sugar/sodium if not printed. Do not invent values not derivable from the label.";
+        +"Sugar = total sugars g per 100g. Sodium = mg per 100g (if label gives salt g, sodium mg = salt g x 400). Use 0 for fibre/sugar/sodium/potassium if not printed. Do not invent values not derivable from the label.";
       const text=await aiVision(prompt,b64,"image/jpeg");
       const parsed=JSON.parse(text.replace(/```json|```/g,"").trim());
       if(!parsed.per100 || !parsed.per100.kcal) throw new Error("nolabel");
@@ -1227,7 +1227,7 @@ async function lookupBarcode(code){
     const data=await res.json();
     if(data.status!==1 || !data.product) throw new Error("notfound");
     const pr=data.product, n=pr.nutriments||{};
-    const per100={kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000};
+    const per100={kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000,potassium:(n["potassium_100g"]||0)*1000};
     if(!per100.kcal) throw new Error("nonutrition");
     const name=((pr.brands?pr.brands.split(",")[0]+" ":"")+(pr.product_name||"Packaged food")).trim();
     const servingG=parseFloat(pr.serving_quantity)||100;
@@ -1258,7 +1258,7 @@ function addBarcode(){
   const item={name:b.name,portion:g+" grams (barcode)",kcal:b.per100.kcal*f,protein:b.per100.protein*f,
     carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,sugar:(b.per100.sugar||0)*f,sodium:(b.per100.sodium||0)*f,potassium:(b.per100.potassium||potassiumFor(b.name))*f,qty:1};
   if(!S.customFoods.some(c=>c.name===b.name)){
-    S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0});
+    S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0,potassium:b.per100.potassium||potassiumFor(b.name)});
   }
   addItem(item,$("searchMeal").value);
   $("barcodePanel").innerHTML=""; renderSpeed();
@@ -1603,7 +1603,7 @@ async function resolveVoice(items){
       ". Reply ONLY JSON: {\"items\":[{\"name\":\"Besan Laddu\",\"portion\":\"1 piece\",\"kcal\":180,\"protein\":3,\"carbs\":22,\"fat\":9,\"fibre\":1,\"sugar\":2,\"sodium\":450}]}"+
       " One entry per described item, totals for the quantity described, realistic home/mithai values.");
     const aiItems=(parsed.items||[]).map(i=>({
-      food:[i.name,i.portion||"1 serving",+i.kcal||0,+i.protein||0,+i.carbs||0,+i.fat||0,+i.fibre||0],
+      food:[i.name,i.portion||"1 serving",+i.kcal||0,+i.protein||0,+i.carbs||0,+i.fat||0,+i.fibre||0,+i.sugar||0,+i.sodium||0,+i.potassium||potassiumFor(i.name||"")],
       fac:1,label:i.portion||"1 serving",ai:true}));
     showVoicePreview([...items.filter(i=>i.food),...aiItems]);
   }catch(e){
