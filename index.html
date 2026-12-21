@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.8.2 · Glow + Gemini Quota-Reset Fix</p>
+      <p class="note">Katori v3.8.3 · Sugar/Sodium/Potassium on Every Log Path</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -955,7 +955,7 @@ function frequentItems(){
 }
 function reAdd(idx,src){
   const i=(src==="freq"?window._freq:window._recent)[idx]; if(!i) return;
-  addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1},$("searchMeal").value);
+  addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,sugar:i.sugar||0,sodium:i.sodium||0,potassium:i.potassium||0,qty:i.qty||1},$("searchMeal").value);
   renderSpeed();
 }
 function prevDateStr(){ const d=new Date(curDate+"T12:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
@@ -963,7 +963,7 @@ function copyYesterdayMeal(){
   const meal=$("searchMeal").value;
   const items=dayLogs(prevDateStr()).filter(i=>i.meal===meal);
   if(!items.length) return toast("Nothing in yesterday's "+meal);
-  items.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1},meal));
+  items.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,sugar:i.sugar||0,sodium:i.sodium||0,potassium:i.potassium||0,qty:i.qty||1},meal));
   toast("Copied "+items.length+" item"+(items.length>1?"s":"")+" from yesterday ✓");
   renderSpeed();
 }
@@ -972,7 +972,7 @@ function saveUsual(){
   const items=dayLogs(curDate).filter(i=>i.meal===meal);
   if(!items.length) return toast("Log something in "+meal+" first, then save it");
   const name=($("usualName").value||"").trim()||("My usual "+meal.toLowerCase());
-  S.savedMeals.unshift({id:Date.now()+"",name,items:items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,qty:i.qty||1}))});
+  S.savedMeals.unshift({id:Date.now()+"",name,items:items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,sugar:i.sugar||0,sodium:i.sodium||0,potassium:i.potassium||0,qty:i.qty||1}))});
   save(); $("usualName").value=""; renderSpeed(); toast("Saved \u201C"+name+"\u201D to My Usual ⭐");
 }
 function addUsual(id){
@@ -1062,12 +1062,12 @@ function addFromSearch(idx){
   const f=window._searchList[idx], sel=selFor(f), fac=factorFor(f,sel);
   if(!(fac>0)) return toast("Enter a quantity first");
   const label = sel.unit==="serving" ? (sel.amount+" × "+f[1]) : (sel.amount+" "+UNIT_LABEL[sel.unit]);
-  addItem({name:f[0],portion:label,kcal:f[2]*fac,protein:f[3]*fac,carbs:f[4]*fac,fat:f[5]*fac,fibre:(f[6]||0)*fac,qty:1},$("searchMeal").value);
+  addItem({name:f[0],portion:label,kcal:f[2]*fac,protein:f[3]*fac,carbs:f[4]*fac,fat:f[5]*fac,fibre:(f[6]||0)*fac,sugar:(f[7]||0)*fac,sodium:(f[8]||0)*fac,potassium:(f[9]||0)*fac,qty:1},$("searchMeal").value);
 }
 function addCustom(){
   const name=$("cfName").value.trim(); if(!name) return toast("Give it a name first");
   const f={name,portion:$("cfPortion").value.trim()||"1 serving",
-    kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0,sugar:+$("cfSugar").value||0,sodium:+$("cfSodium").value||0};
+    kcal:+$("cfKcal").value||0,protein:+$("cfProtein").value||0,carbs:+$("cfCarbs").value||0,fat:+$("cfFat").value||0,fibre:0,sugar:+$("cfSugar").value||0,sodium:+$("cfSodium").value||0,potassium:potassiumFor(name)};
   S.customFoods.unshift(f); save(); document.getElementById('customModal').classList.remove('on');
   addItem({...f,qty:1},$("searchMeal").value); renderSearch();
 }
@@ -1256,7 +1256,7 @@ function addBarcode(){
   if(!(g>0)) return toast("Enter grams first");
   const f=g/100;
   const item={name:b.name,portion:g+" grams (barcode)",kcal:b.per100.kcal*f,protein:b.per100.protein*f,
-    carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,sugar:(b.per100.sugar||0)*f,sodium:(b.per100.sodium||0)*f,qty:1};
+    carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,sugar:(b.per100.sugar||0)*f,sodium:(b.per100.sodium||0)*f,potassium:(b.per100.potassium||potassiumFor(b.name))*f,qty:1};
   if(!S.customFoods.some(c=>c.name===b.name)){
     S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0});
   }
@@ -2752,6 +2752,20 @@ function exportData(){
 }
 function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ localStorage.removeItem("katori_v1"); location.reload(); } }
 
+(function backfillMicros(){
+  let changed=false;
+  Object.values(S.logs||{}).flat().forEach(i=>{
+    if(i.sugar===undefined||i.sodium===undefined||i.potassium===undefined||((i.potassium||0)===0&&(i.sodium||0)===0)){
+      const f=allFoods().find(x=>x[0].toLowerCase()===String(i.name).toLowerCase());
+      if(f){ const fac=f[2]>0?Math.max(0.1,Math.min(5,(i.kcal||f[2])/f[2])):1;
+        if(!(i.sugar>0))i.sugar=(f[7]||0)*fac;
+        if(!(i.sodium>0))i.sodium=(f[8]||0)*fac;
+        if(!(i.potassium>0))i.potassium=(f[9]||0)*fac;
+        changed=true; }
+    }
+  });
+  if(changed)save();
+})();
 applyPrefs(); coachVoiceLabel(); renderToday(); syncNative();
 async function forceUpdate(){
   toast("Checking for update…");
