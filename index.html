@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.8.4 · Voice + Barcode Potassium Fix</p>
+      <p class="note">Katori v3.9 · Portion Memory, Meal-by-Time, Repeat Last Meal</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -930,7 +930,7 @@ function portionGrams(f){
   if(port.includes("piece")) return 50*(parseFloat(port)||1);
   return 100;
 }
-function selFor(f){ return searchSel[f[0]] || (searchSel[f[0]]={amount:1,unit:"serving"}); }
+function selFor(f){ if(!searchSel[f[0]]){ const m=(S.portionMemory||{})[f[0]]; searchSel[f[0]]=m?{amount:m.amount,unit:m.unit}:{amount:1,unit:"serving"}; } return searchSel[f[0]]; }
 function factorFor(f,sel){
   const amt=parseFloat(sel.amount);
   if(!(amt>0)) return 0;
@@ -959,6 +959,18 @@ function reAdd(idx,src){
   renderSpeed();
 }
 function prevDateStr(){ const d=new Date(curDate+"T12:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
+function repeatLastMeal(){
+  const meal=$("searchMeal").value;
+  const dates=Object.keys(S.logs).sort().reverse();
+  for(const d of dates){
+    const items=dayLogs(d).filter(i=>i.meal===meal);
+    if(items.length && !(d===curDate)){
+      items.forEach(i=>addItem({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre||0,sugar:i.sugar||0,sodium:i.sodium||0,potassium:i.potassium||0,qty:i.qty||1},meal));
+      toast("Repeated last "+meal+" ("+items.length+" items) ✓"); renderSpeed(); return;
+    }
+  }
+  toast("No previous "+meal+" to repeat yet");
+}
 function copyYesterdayMeal(){
   const meal=$("searchMeal").value;
   const items=dayLogs(prevDateStr()).filter(i=>i.meal===meal);
@@ -1009,6 +1021,7 @@ function renderSpeed(){
         +'<button class="del" onclick="delUsual(\''+m.id+'\')">✕</button></div></div>';
     }).join("");
   h+='<h3>⚡ Quick actions</h3>'
+    +'<button class="btn ghost" style="margin-bottom:9px" onclick="repeatLastMeal()">🔁 Repeat my last '+meal+'</button>'
     +(yCount?'<button class="btn ghost" style="margin-bottom:9px" onclick="copyYesterdayMeal()">↩️ Copy yesterday\'s '+meal+" ("+yCount+" items)</button>":"")
     +'<div class="row"><input type="text" id="usualName" placeholder="Name this '+meal.toLowerCase()+' (e.g. Hostel breakfast)" style="flex:2">'
     +'<button class="btn ghost" style="flex:1" onclick="saveUsual()">⭐ Save as usual</button></div>'
@@ -1062,6 +1075,7 @@ function addFromSearch(idx){
   const f=window._searchList[idx], sel=selFor(f), fac=factorFor(f,sel);
   if(!(fac>0)) return toast("Enter a quantity first");
   const label = sel.unit==="serving" ? (sel.amount+" × "+f[1]) : (sel.amount+" "+UNIT_LABEL[sel.unit]);
+  if(!S.portionMemory)S.portionMemory={}; S.portionMemory[f[0]]={amount:sel.amount,unit:sel.unit}; save();
   addItem({name:f[0],portion:label,kcal:f[2]*fac,protein:f[3]*fac,carbs:f[4]*fac,fat:f[5]*fac,fibre:(f[6]||0)*fac,sugar:(f[7]||0)*fac,sodium:(f[8]||0)*fac,potassium:(f[9]||0)*fac,qty:1},$("searchMeal").value);
 }
 function addCustom(){
@@ -2766,7 +2780,10 @@ function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ local
   });
   if(changed)save();
 })();
-applyPrefs(); coachVoiceLabel(); renderToday(); syncNative();
+applyPrefs(); coachVoiceLabel();
+(function mealByTime(){ const h=new Date().getHours();
+  setMeal(h<11?"Breakfast":h<16?"Lunch":h<19?"Snacks":"Dinner"); })();
+renderToday(); syncNative();
 async function forceUpdate(){
   toast("Checking for update…");
   try{
