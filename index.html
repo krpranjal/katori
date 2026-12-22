@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.9.1 · Portion Memory, Meal-by-Time, Repeat Last Meal</p>
+      <p class="note">Katori v4.0 · Barcode Everywhere + Flash Fallback</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1248,32 +1248,105 @@ function stopBarcode(){
   if(barcodeStream){ barcodeStream.getTracks().forEach(t=>t.stop()); barcodeStream=null; }
   $("barcodePanel").innerHTML="";
 }
+function offPer100(n){
+  n=n||{};
+  return {kcal:n["energy-kcal_100g"]||((n["energy_100g"]||0)/4.184)||0,protein:n["proteins_100g"]||0,
+    carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,
+    sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000,potassium:(n["potassium_100g"]||0)*1000};
+}
+function showBarcodeProduct(name,per100,servingG,source){
+  window._barcode={name,per100,code:window._barcodeCode||""};
+  $("barcodePanel").innerHTML='<div class="usual" style="margin-top:8px"><div><div style="font-weight:800;font-size:15px">'+esc(name)+'</div>'
+    +'<div style="font-size:12px;color:var(--muted)">Per 100g: '+r0(per100.kcal)+' kcal · P '+r1(per100.protein)+'g · C '+r1(per100.carbs)+'g · F '+r1(per100.fat)+'g'
+    +(source?' · '+esc(source):'')+'</div></div></div>'
+    +'<div class="row"><div><label>How much (grams)</label><input type="number" id="barcodeGrams" value="'+(servingG||100)+'" inputmode="numeric" oninput="barcodePreview()"></div>'
+    +'<div><label>&nbsp;</label><div id="barcodeKcal" style="font-weight:800;font-size:17px;padding-top:12px"></div></div></div>'
+    +'<button class="btn" onclick="addBarcode()">Add to '+esc($("searchMeal").value)+'</button>';
+  barcodePreview();
+}
+async function offByCode(code){
+  for(const host of ["in.openfoodfacts.org","world.openfoodfacts.org"]){
+    try{
+      const res=await fetch("https://"+host+"/api/v2/product/"+code+".json?fields=product_name,brands,serving_size,serving_quantity,nutriments");
+      const data=await res.json();
+      if(data.status===1&&data.product){
+        const pr=data.product, per100=offPer100(pr.nutriments);
+        const name=((pr.brands?pr.brands.split(",")[0]+" ":"")+(pr.product_name||"Packaged food")).trim();
+        if(per100.kcal) return {name,per100,servingG:parseFloat(pr.serving_quantity)||100,source:"Open Food Facts"};
+        return {name,per100:null};
+      }
+    }catch(e){}
+  }
+  return null;
+}
+async function offByName(name){
+  try{
+    const res=await fetch("https://in.openfoodfacts.org/cgi/search.pl?search_terms="+encodeURIComponent(name)+"&search_simple=1&action=process&json=1&page_size=10&fields=product_name,brands,serving_quantity,nutriments");
+    const data=await res.json();
+    for(const pr of (data.products||[])){
+      const per100=offPer100(pr.nutriments);
+      if(per100.kcal){
+        const nm=((pr.brands?pr.brands.split(",")[0]+" ":"")+(pr.product_name||name)).trim();
+        return {name:nm,per100,servingG:parseFloat(pr.serving_quantity)||100,source:"matched by name in Open Food Facts — verify"};
+      }
+    }
+  }catch(e){}
+  return null;
+}
+async function upcName(code){
+  try{
+    const res=await fetch("https://api.upcitemdb.com/prod/trial/lookup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({upc:code})});
+    const data=await res.json();
+    const it=data.items&&data.items[0];
+    if(it&&it.title) return ((it.brand?it.brand+" ":"")+it.title).trim();
+  }catch(e){}
+  return null;
+}
 async function lookupBarcode(code){
   code=String(code||"").replace(/\D/g,"");
   if(code.length<8) return toast("That barcode looks too short");
+  window._barcodeCode=code;
   const panel=$("barcodePanel");
-  panel.innerHTML='<p class="note" style="margin-top:10px">🔎 Looking up '+esc(code)+' in Open Food Facts…</p>';
+  // 1) Personal database first — instant, works offline
+  const local=(S.customFoods||[]).find(c=>c.barcode===code);
+  if(local){
+    showBarcodeProduct(local.name,{kcal:local.kcal,protein:local.protein,carbs:local.carbs,fat:local.fat,fibre:local.fibre||0,sugar:local.sugar||0,sodium:local.sodium||0,potassium:local.potassium||0},100,"your saved product ✓");
+    return;
+  }
+  panel.innerHTML='<p class="note" style="margin-top:10px">🔎 Looking up '+esc(code)+' in every database…</p>';
+  // 2) Code variants across India + world Open Food Facts
+  const variants=[...new Set([code,code.replace(/^0+/,""),"0"+code,code.slice(-13),code.slice(-12)])].filter(v=>v.length>=8);
+  let named=null;
+  for(const v of variants){
+    const hit=await offByCode(v);
+    if(hit&&hit.per100){ showBarcodeProduct(hit.name,hit.per100,hit.servingG,hit.source); return; }
+    if(hit&&hit.name) named=hit.name;
+  }
+  // 3) Product known by name but no nutrition -> match nutrition by name
+  if(!named) named=await upcName(code);
+  if(named){
+    panel.innerHTML='<p class="note" style="margin-top:10px">Found "'+esc(named)+'" — fetching its nutrition…</p>';
+    const byName=await offByName(named);
+    if(byName){ showBarcodeProduct(byName.name,byName.per100,byName.servingG,byName.source); return; }
+  }
+  // 4) Last resort: type the name once, AI estimates, saved against this barcode forever
+  panel.innerHTML='<p class="note" style="margin-top:10px">⚠️ Barcode '+esc(code)+' is not in any free database yet'+(named?' (product: '+esc(named)+')':'')+'.</p>'
+    +'<p class="note">Type the product name once — Katori estimates nutrition and saves it against this barcode, so every future scan is instant:</p>'
+    +'<div class="row"><input type="text" id="barcodeNameInput" placeholder="e.g. Haldiram Aloo Bhujia 200g" value="'+esc(named||"")+'" style="flex:3;margin:0">'
+    +'<button class="btn" style="flex:1" onclick="aiEstimateBarcode()">Estimate</button></div>';
+}
+async function aiEstimateBarcode(){
+  const name=($("barcodeNameInput").value||"").trim();
+  if(!name) return toast("Type the product name first");
+  $("barcodePanel").innerHTML='<p class="note" style="margin-top:10px">🤖 Estimating nutrition for '+esc(name)+'…</p>';
   try{
-    const res=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,brands,serving_size,serving_quantity,nutriments");
-    const data=await res.json();
-    if(data.status!==1 || !data.product) throw new Error("notfound");
-    const pr=data.product, n=pr.nutriments||{};
-    const per100={kcal:n["energy-kcal_100g"]||0,protein:n["proteins_100g"]||0,carbs:n["carbohydrates_100g"]||0,fat:n["fat_100g"]||0,fibre:n["fiber_100g"]||0,sugar:n["sugars_100g"]||0,sodium:(n["sodium_100g"]||0)*1000,potassium:(n["potassium_100g"]||0)*1000};
-    if(!per100.kcal) throw new Error("nonutrition");
-    const name=((pr.brands?pr.brands.split(",")[0]+" ":"")+(pr.product_name||"Packaged food")).trim();
-    const servingG=parseFloat(pr.serving_quantity)||100;
-    window._barcode={name,per100};
-    panel.innerHTML='<div class="usual" style="margin-top:8px"><div><div style="font-weight:800;font-size:15px">'+esc(name)+'</div>'
-      +'<div style="font-size:12px;color:var(--muted)">Per 100g: '+r0(per100.kcal)+' kcal · P '+r1(per100.protein)+'g · C '+r1(per100.carbs)+'g · F '+r1(per100.fat)+'g'
-      +(pr.serving_size?" · serving "+esc(pr.serving_size):"")+'</div></div></div>'
-      +'<div class="row"><div><label>How much (grams)</label><input type="number" id="barcodeGrams" value="'+servingG+'" inputmode="numeric" oninput="barcodePreview()"></div>'
-      +'<div><label>&nbsp;</label><div id="barcodeKcal" style="font-weight:800;font-size:17px;padding-top:12px"></div></div></div>'
-      +'<button class="btn" onclick="addBarcode()">Add to '+esc($("searchMeal").value)+'</button>';
-    barcodePreview();
+    const text=await aiText("Estimate nutrition per 100g for this Indian packaged food: \""+name+"\". Reply ONLY JSON: {\"kcal\":number,\"protein\":number,\"carbs\":number,\"fat\":number,\"fibre\":number,\"sugar\":number,\"sodium\":number,\"potassium\":number} sodium/potassium in mg. Use typical values for this exact product category and brand if known.");
+    const per100=extractJSON(text);
+    if(!per100.kcal) throw new Error("no estimate");
+    ["protein","carbs","fat","fibre","sugar","sodium","potassium"].forEach(k=>per100[k]=+per100[k]||0);
+    showBarcodeProduct(name,per100,100,"AI estimate — saved to this barcode, verify against pack");
   }catch(e){
-    panel.innerHTML='<p class="note" style="margin-top:10px">⚠️ '+(e.message==="notfound"
-      ?"This product isn't in the online database yet. Tap 🏷️ Scan nutrition label below and photograph the back of the pack — Katori reads it and saves the product forever."
-      :"Couldn't fetch nutrition for that barcode. Check your connection or add it as a custom food below.")+'</p>';
+    $("barcodePanel").innerHTML='<p class="note" style="margin-top:10px">⚠️ Estimate failed ('+esc(e.message)+'). Add it as a custom food instead — it will still save for next time.</p>';
   }
 }
 function barcodePreview(){
@@ -1288,9 +1361,9 @@ function addBarcode(){
   const f=g/100;
   const item={name:b.name,portion:g+" grams (barcode)",kcal:b.per100.kcal*f,protein:b.per100.protein*f,
     carbs:b.per100.carbs*f,fat:b.per100.fat*f,fibre:b.per100.fibre*f,sugar:(b.per100.sugar||0)*f,sodium:(b.per100.sodium||0)*f,potassium:(b.per100.potassium||potassiumFor(b.name))*f,qty:1};
-  if(!S.customFoods.some(c=>c.name===b.name)){
-    S.customFoods.unshift({name:b.name,portion:"100g",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0,potassium:b.per100.potassium||potassiumFor(b.name)});
-  }
+  const existing=S.customFoods.find(c=>c.name===b.name||(b.code&&c.barcode===b.code));
+  if(existing){ if(b.code)existing.barcode=b.code; save(); }
+  else S.customFoods.unshift({name:b.name,portion:"100g",barcode:b.code||"",kcal:b.per100.kcal,protein:b.per100.protein,carbs:b.per100.carbs,fat:b.per100.fat,fibre:b.per100.fibre,sugar:b.per100.sugar||0,sodium:b.per100.sodium||0,potassium:b.per100.potassium||potassiumFor(b.name)});
   addItem(item,$("searchMeal").value);
   $("barcodePanel").innerHTML=""; renderSpeed();
 }
@@ -1830,6 +1903,12 @@ async function callGemini(model, prompt){
       catch(e){
         if(/quota|429|exceeded/i.test(e.message)){ S.geminiQuotaUntil=geminiQuotaResetAt(e.message); save(); }
         window._geminiError=e.message;
+        if(/not found|404|unsupported|not supported|invalid model/i.test(e.message)){
+          for(const alt of ["gemini-2.5-flash","gemini-2.0-flash"]){
+            try{ const r=await callGeminiOnce(alt,prompt,timeoutMs,true); r.provider="Gemini Flash ("+alt+")"; return r; }
+            catch(e2){ window._geminiError=alt+": "+e2.message; }
+          }
+        }
       }
     }
     try{ return await callGeminiOnce(model,prompt,timeoutMs); }
@@ -1941,7 +2020,7 @@ async function analyzePhoto(){
       if(!reason){
         snapItems=first.items;
         window._councilNote=first.provider
-          ? "🤖 Analysed by "+first.provider+" ("+first.items.length+" item"+(first.items.length>1?"s":"")+"). Check quantities before saving."
+          ? "🤖 Analysed by "+first.provider+" ("+first.items.length+" item"+(first.items.length>1?"s":"")+"). Check quantities before saving."+(window._geminiError?" ⚠️ Gemini Flash failed: "+window._geminiError:"")
           : "⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
       } else {
         const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
