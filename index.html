@@ -285,7 +285,7 @@ body.dark .btn.ghost{background:transparent}
       <h2>📸 Snap your meal</h2>
       <p class="note">Photo of your plate/thali → AI identifies each item, estimates portions in katori/roti units, and fills calories + macros. Adjust quantities before saving — oil and ghee inside the food are estimated, so your correction makes it accurate.</p>
       <label>Add to meal</label>
-      <select id="snapMeal">
+      <select id="snapMeal" onchange="setMeal(this.value)">
         <option>Breakfast</option><option selected>Lunch</option><option>Dinner</option><option>Snacks</option>
       </select>
       <label>Anything the photo can't show? (optional)</label>
@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v3.9 · Portion Memory, Meal-by-Time, Repeat Last Meal</p>
+      <p class="note">Katori v3.9.1 · Portion Memory, Meal-by-Time, Repeat Last Meal</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -707,6 +707,8 @@ const FOODS = [
 const $ = id => document.getElementById(id);
 const todayStr = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 let curDate = todayStr();
+let _lastToday = curDate; /* date that was "today" when last seen; lets an app left open overnight roll to the new day */
+function rollDateIfNewDay(){ const t=todayStr(); if(curDate===_lastToday && t!==curDate) curDate=t; _lastToday=t; }
 
 let S = JSON.parse(localStorage.getItem("katori_v1") || "null") || {
   logs:{}, weights:{}, steps:{}, customFoods:[],
@@ -740,8 +742,10 @@ function show(view,btn){
   $("view-"+view).classList.add("on");
   document.querySelectorAll("nav button").forEach(b=>b.classList.remove("on"));
   btn.classList.add("on");
+  rollDateIfNewDay();
   if(view==="today") renderToday();
-  if(view==="search") renderSearch();
+  if(view==="search"){ refreshAutoMeal(); renderSearch(); }
+  if(view==="snap") refreshAutoMeal();
   if(view==="history") renderHistory();
   if(view==="settings") renderSettings();
   if(view==="glow"){ renderGlow(); renderGlowReminders(); _uvAutoDone=false; autoUV(); }
@@ -754,7 +758,11 @@ function shiftDate(n){
   renderToday();
 }
 
-function setMeal(m){
+let _mealManualAt=0; /* when the user last picked a meal themselves; auto meal-by-time never overrides a fresh manual pick */
+function autoMeal(){ const h=new Date().getHours(); return h<4?"Snacks":h<11?"Breakfast":h<16?"Lunch":h<19?"Snacks":"Dinner"; }
+function refreshAutoMeal(){ if(Date.now()-_mealManualAt>3*60*60*1000) setMeal(autoMeal(),true); }
+function setMeal(m,auto){
+  if(!auto) _mealManualAt=Date.now();
   $("searchMeal").value=m; $("snapMeal").value=m;
   document.querySelectorAll("#mealChips .chip").forEach(c=>c.classList.toggle("on",c.dataset.meal===m));
   if($("view-search").classList.contains("on")) renderSpeed();
@@ -831,6 +839,7 @@ function renderToday(){
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function addItem(item,meal){
+  rollDateIfNewDay();
   if(!S.logs[curDate]) S.logs[curDate]=[];
   S.logs[curDate].push({id:Date.now()+"_"+Math.random().toString(36).slice(2,7),meal:meal||"Lunch",qty:1,...item});
   save();
@@ -959,8 +968,16 @@ function reAdd(idx,src){
   renderSpeed();
 }
 function prevDateStr(){ const d=new Date(curDate+"T12:00:00"); d.setDate(d.getDate()-1); return d.toISOString().slice(0,10); }
+let _repeatArm={};
 function repeatLastMeal(){
   const meal=$("searchMeal").value;
+  const already=dayLogs(curDate).filter(i=>i.meal===meal).length;
+  if(already && Date.now()-(_repeatArm[meal]||0)>6000){
+    _repeatArm[meal]=Date.now();
+    toast(meal+" already has "+already+" item"+(already>1?"s":"")+" today — tap Repeat again to add the whole meal anyway");
+    return;
+  }
+  _repeatArm[meal]=0;
   const dates=Object.keys(S.logs).sort().reverse();
   for(const d of dates){
     const items=dayLogs(d).filter(i=>i.meal===meal);
@@ -2781,8 +2798,7 @@ function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ local
   if(changed)save();
 })();
 applyPrefs(); coachVoiceLabel();
-(function mealByTime(){ const h=new Date().getHours();
-  setMeal(h<11?"Breakfast":h<16?"Lunch":h<19?"Snacks":"Dinner"); })();
+(function mealByTime(){ setMeal(autoMeal(),true); })();
 renderToday(); syncNative();
 async function forceUpdate(){
   toast("Checking for update…");
