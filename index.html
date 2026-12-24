@@ -513,7 +513,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.3 · Gemini + Cloudflare Only</p>
+      <p class="note">Katori v4.4 · Health Connect Steps</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -2076,9 +2076,11 @@ function importData(ev){
   };
   reader.readAsText(file);
 }
-window.onNativeSteps=function(n){
+window.onNativeSteps=function(n,exact){
   n=parseInt(n); if(!(n>=0)) return;
-  if(curDate===todayStr() && n>(S.steps[curDate]||0)){
+  if(curDate!==todayStr()) return;
+  // exact = Health Connect count: trust it fully, even if lower than sensor guess.
+  if(exact || n>(S.steps[curDate]||0)){
     S.steps[curDate]=n; save(); renderToday();
   }
 };
