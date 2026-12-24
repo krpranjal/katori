@@ -540,12 +540,13 @@ body.dark .btn.ghost{background:transparent}
       </select>
       <p class="note">Auto Council: easy meals are logged by Flash alone in seconds; complex meals (many items / low confidence) are automatically re-checked by flagship Carbon before you save. Costs assume ~4 meal photos/day and stay well under $10/month either way.</p>
       <button class="btn" onclick="saveApi()">Save key</button>
-      <button class="btn ghost" onclick="testAllProviders()">Test all providers</button>
+      <button class="btn ghost" onclick="testAllProviders()">Test all providers (text + image)</button>
+      <button class="btn ghost" onclick="clearGeminiLock()">Clear Gemini quota lock &amp; retry Flash</button>
       <p class="note" id="keyTestStatus"></p>
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.1 · Derma Stamp Every 10 Days</p>
+      <p class="note">Katori v4.1.1 · Derma Stamp + Provider Image Test</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1922,6 +1923,11 @@ async function callGemini(model, prompt){
   }finally{ clearInterval(tick); }
 }
 
+function clearGeminiLock(){
+  S.geminiQuotaUntil=0; save();
+  $("keyTestStatus").textContent="Gemini quota lock cleared. Snap a meal — Flash will be tried first again.";
+  toast("Gemini lock cleared");
+}
 async function testAllProviders(){
   const el=$("keyTestStatus");
   saveApi();
@@ -1932,7 +1938,13 @@ async function testAllProviders(){
     const t0=Date.now();
     try{
       const txt=await callOpenAICompat(pr,"Reply with exactly: OK",null,null,30000,false);
-      lines.push("✅ "+pr.name+": replied \""+txt.trim().slice(0,20)+"\" in "+((Date.now()-t0)/1000).toFixed(1)+"s");
+      let imgNote="";
+      try{
+        const tiny="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
+        await callOpenAICompat(pr,"What colour is this image? Reply one word.",tiny,"image/png",30000,false);
+        imgNote=" · image ✅";
+      }catch(e2){ imgNote=" · image ❌ "+e2.message; }
+      lines.push("✅ "+pr.name+": text ok in "+((Date.now()-t0)/1000).toFixed(1)+"s"+imgNote);
     }catch(e){ lines.push("❌ "+pr.name+": "+e.message); }
     el.innerHTML=lines.map(esc).join("<br>");
   }
@@ -2020,7 +2032,7 @@ async function analyzePhoto(){
       if(!reason){
         snapItems=first.items;
         window._councilNote=first.provider
-          ? "🤖 Analysed by "+first.provider+" ("+first.items.length+" item"+(first.items.length>1?"s":"")+"). Check quantities before saving."+(window._geminiError?" ⚠️ Gemini Flash failed: "+window._geminiError:"")
+          ? "🤖 Analysed by "+first.provider+" ("+first.items.length+" item"+(first.items.length>1?"s":"")+"). Check quantities before saving." +(window._geminiError?" ⚠️ Gemini Flash failed: "+window._geminiError:"")+(first.provider&&first.provider.includes("Cloudflare")?" ⚠️ Cloudflare is the weakest model — treat quantities as rough. Settings → Clear Gemini quota lock, then re-snap.":"")
           : "⚡ Simple meal — Flash logged it solo ("+first.items.length+" item"+(first.items.length>1?"s":"")+", high confidence).";
       } else {
         const draft=JSON.stringify(first.items.map(i=>({name:i.name,portion:i.portion,kcal:i.kcal,protein:i.protein,carbs:i.carbs,fat:i.fat,fibre:i.fibre,confidence:i.confidence})));
