@@ -482,20 +482,6 @@ body.dark .btn.ghost{background:transparent}
     <div class="card">
       <h2>Photo AI providers</h2>
       <p class="note">Get a free key at <b>aistudio.google.com/apikey</b> → Create API key. Paste it here once. It is stored only on this phone and sent only to Google when you analyse a photo. Note: a Google AI Pro trial does not fund API calls — on the free tier the council runs Flash + Hydrogen; Carbon joins automatically once your AI Studio prepay balance is above ₹0.</p>
-      <label>🏆 Amazon Bedrock API key (AWS $200 free credits — recommended)</label>
-      <input type="password" id="bedrockKey" placeholder="Bedrock API key (bearer token)" autocomplete="off">
-      <div class="row">
-        <div><label>Region</label><input type="text" id="bedrockRegion" placeholder="us-east-1" autocomplete="off"></div>
-        <div><label>Model</label><input type="text" id="bedrockModel" placeholder="us.amazon.nova-2-lite-v1:0" autocomplete="off"></div>
-      </div>
-      <details style="margin:8px 0"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">AWS setup (10 min, up to $200 free credits)</summary>
-        <p class="note" style="margin:9px 0 0;line-height:1.65">
-        1. <b>aws.amazon.com/free</b> → create account (Free plan: $100 on signup + up to $100 for activities, 6 months)<br>
-        2. Console → <b>Amazon Bedrock</b> → region <b>us-east-1</b> (top-right)<br>
-        3. Bedrock → <b>API keys</b> → create long-term API key → copy it<br>
-        4. Paste above, Save, Test all providers. Model Nova 2 Lite reads photos, ~$0.001/photo.<br>
-        Paid-tier reliability, no free-tier congestion. Set a billing alarm at $5 for peace of mind.</p>
-      </details>
       <label>☁️ Cloudflare Workers AI token (permanent free, NO card, ~250 photos/day)</label>
       <input type="password" id="cfToken" placeholder="Cloudflare API token (Workers AI)" autocomplete="off">
       <label>Cloudflare account ID</label>
@@ -507,21 +493,6 @@ body.dark .btn.ghost{background:transparent}
         3. Copy the <b>token</b> and your <b>Account ID</b> (shown on the Workers AI page / dashboard sidebar)<br>
         4. Paste both above → Save → Test all providers.<br>
         Free allocation: 10,000 neurons/day, resets daily, no expiry, no billing account needed.</p>
-      </details>
-      <label>🏆 Azure OpenAI key (student $100 credit — recommended primary)</label>
-      <input type="password" id="azureKey" placeholder="Azure OpenAI API key" autocomplete="off">
-      <label>Azure resource name</label>
-      <input type="text" id="azureResource" placeholder="e.g. katori-ai (from katori-ai.openai.azure.com)" autocomplete="off">
-      <label>Azure deployment / model name</label>
-      <input type="text" id="azureModel" placeholder="gpt-4o-mini" autocomplete="off">
-      <details style="margin:8px 0"><summary style="font-size:13.5px;font-weight:700;cursor:pointer">Azure student setup (10 min, $100 free credit)</summary>
-        <p class="note" style="margin:9px 0 0;line-height:1.65">
-        1. <b>azure.microsoft.com/free/students</b> → sign up with college email ($100 credit, no card, renewable yearly)<br>
-        2. portal.azure.com → Create resource → <b>Azure OpenAI</b> → name it e.g. katori-ai, region East US / Sweden Central<br>
-        3. Open the resource → <b>Keys and Endpoint</b> → copy Key 1<br>
-        4. <b>Azure AI Foundry</b> (ai.azure.com) → Deployments → Deploy <b>gpt-4o-mini</b> (vision, cheapest)<br>
-        5. Paste key + resource name above, model gpt-4o-mini, Save, Test all providers.<br>
-        Cost: ~$0.001-0.003 per photo → $100 lasts years at 4 meals/day. Paid-tier quota, no free-tier congestion.</p>
       </details>
       <label>🥇 Gemini API key (first — best accuracy, 20 free photos/day, resets ~1:30 pm IST)</label>
       <input type="password" id="apiKey" placeholder="Paste your key" autocomplete="off">
@@ -542,7 +513,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.2 · Gemini + Cloudflare Only</p>
+      <p class="note">Katori v4.3 · Gemini + Cloudflare Only</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1497,12 +1468,6 @@ function showVoicePreview(items){
 
 /* AI PROVIDERS: Gemini Flash first, Cloudflare last resort */
 const PROVIDERS=[
- {id:"bedrock",name:"Amazon Bedrock Nova",
-  url:()=>"https://bedrock-runtime."+(S.bedrockRegion||"us-east-1")+".amazonaws.com/openai/v1/chat/completions",
-  model:()=>S.bedrockModel||"us.amazon.nova-2-lite-v1:0",key:()=>S.bedrockKey||""},
- {id:"azure",name:"Azure OpenAI (student credit)",
-  url:()=>"https://"+(S.azureResource||"")+".openai.azure.com/openai/v1/chat/completions",
-  model:()=>S.azureModel||"gpt-4o-mini",key:()=>S.azureKey&&S.azureResource?S.azureKey:""},
  {id:"cloudflare",name:"Cloudflare Workers AI",
   url:()=>"https://api.cloudflare.com/client/v4/accounts/"+(S.cfAccount||"")+"/ai/v1/chat/completions",
   model:"@cf/meta/llama-3.2-11b-vision-instruct",key:()=>S.cfToken&&S.cfAccount?S.cfToken:""}
@@ -2794,7 +2759,7 @@ function renderSettings(){
   $("tKcal").value=S.targets.kcal; $("tProtein").value=S.targets.protein;
   $("tCarbs").value=S.targets.carbs; $("tFat").value=S.targets.fat; $("tFibre").value=S.targets.fibre;
   validateTargets();
-  $("apiKey").value=S.apiKey; $("azureKey").value=S.azureKey||""; $("azureResource").value=S.azureResource||""; $("azureModel").value=S.azureModel||"gpt-4o-mini"; $("bedrockKey").value=S.bedrockKey||""; $("bedrockRegion").value=S.bedrockRegion||"us-east-1"; $("bedrockModel").value=S.bedrockModel||"us.amazon.nova-2-lite-v1:0"; $("cfToken").value=S.cfToken||""; $("cfAccount").value=S.cfAccount||"";
+  $("apiKey").value=S.apiKey; $("cfToken").value=S.cfToken||""; $("cfAccount").value=S.cfAccount||"";
   const sel=$("apiModel");
   if(![...sel.options].some(o=>o.value===S.model)){
     const o=document.createElement("option"); o.value=S.model; o.textContent=S.model; sel.appendChild(o);
@@ -2894,7 +2859,7 @@ function saveTargets(){
   const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
   save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
-function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.azureKey=$("azureKey").value.trim(); S.azureResource=$("azureResource").value.trim().replace(/^https?:\/\//,"").replace(/\.openai\.azure\.com.*$/,""); S.azureModel=$("azureModel").value.trim()||"gpt-4o-mini"; S.bedrockKey=$("bedrockKey").value.trim(); S.bedrockRegion=$("bedrockRegion").value.trim()||"us-east-1"; S.bedrockModel=$("bedrockModel").value.trim()||"us.amazon.nova-2-lite-v1:0"; S.cfToken=$("cfToken").value.trim(); S.cfAccount=$("cfAccount").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
+function saveApi(){ S.carbonBlockedUntil=0; S.apiKey=$("apiKey").value.trim(); S.cfToken=$("cfToken").value.trim(); S.cfAccount=$("cfAccount").value.trim(); S.model=$("apiModel").value.trim()||"auto"; save(); toast("Key saved on this phone ✓"); }
 function exportData(){
   S.lastBackup=Date.now(); save(); renderBackupBanner();
   const _bk=Object.assign({},S); delete _bk.apiKey; delete _bk.nvidiaKey; delete _bk.openrouterKey; delete _bk.azureKey; delete _bk.bedrockKey; delete _bk.cfToken; const blob=new Blob([JSON.stringify(_bk,null,2)],{type:"application/json"});
@@ -2916,7 +2881,7 @@ function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ local
   });
   if(changed)save();
 })();
-delete S.nvidiaKey; delete S.openrouterKey; applyPrefs(); coachVoiceLabel();
+delete S.nvidiaKey; delete S.openrouterKey; delete S.azureKey; delete S.azureResource; delete S.azureModel; delete S.bedrockKey; delete S.bedrockRegion; delete S.bedrockModel; applyPrefs(); coachVoiceLabel();
 (function mealByTime(){ setMeal(autoMeal(),true); })();
 renderToday(); syncNative();
 async function forceUpdate(){
