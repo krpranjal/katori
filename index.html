@@ -545,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.0 · Barcode Everywhere + Flash Fallback</p>
+      <p class="note">Katori v4.1 · Derma Stamp Every 10 Days</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -2185,6 +2185,39 @@ function renderGlow(){
       +'<span style="font-size:18px">'+(taken[x.id]?"✅":"⬜")+'</span>'
       +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b></span></button>';
   }).join("");
+  const d=dermaCfg(), next=dermaNext();
+  const due=next<=curDate && d.lastDone!==curDate;
+  const daysLeft=Math.round((new Date(next+"T12:00:00")-new Date(curDate+"T12:00:00"))/86400000);
+  $("glowList").innerHTML+='<p class="note" style="margin:11px 0 2px;font-weight:800;color:var(--ink)">🪡 Derma stamp (every '+(d.interval||10)+' days, night)</p>'
+    +'<button onclick="toggleDerma()" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(d.lastDone===curDate?"var(--green3)":due?"#fff3e8":"var(--surface2)")+';border:1.5px solid '+(due?"#c24e12":"var(--line)")+';border-radius:14px;padding:12px 14px;margin:6px 0;cursor:pointer;font-family:inherit;text-align:left">'
+    +'<span style="font-size:18px">'+(d.lastDone===curDate?"✅":due?"🔔":"⬜")+'</span>'
+    +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+(d.lastDone===curDate?"Done today — next "+next:due?"Due tonight — tap when done":"Next: "+next+" ("+daysLeft+" day"+(daysLeft===1?"":"s")+" left)")+'</b>'
+    +'<br><span style="font-size:12px;color:var(--muted)">Reminder '+(d.time||"00:20")+' · tap to mark done, cycle restarts from today</span></span></button>';
+}
+function dermaCfg(){
+  if(!S.derma)S.derma={start:curDate,lastDone:"",interval:10,time:"00:20",on:true};
+  return S.derma;
+}
+function dermaNext(){
+  const d=dermaCfg();
+  const base=d.lastDone||d.start;
+  const dt=new Date(base+"T12:00:00");
+  if(d.lastDone)dt.setDate(dt.getDate()+(d.interval||10));
+  return dt.toISOString().slice(0,10);
+}
+function toggleDerma(){
+  const d=dermaCfg();
+  if(d.lastDone===curDate){ d.lastDone=""; }
+  else { d.lastDone=curDate; toast("🪡 Derma stamp done. Next in "+(d.interval||10)+" days."); }
+  save(); renderGlow(); scheduleDermaReminder();
+}
+function scheduleDermaReminder(){
+  const d=dermaCfg();
+  if(window.KatoriNative&&KatoriNative.setIntervalReminder){
+    const next=dermaNext();
+    const when=new Date(next+"T"+(d.time||"00:20")+":00").getTime();
+    KatoriNative.setIntervalReminder("Derma stamp night","Tonight is derma stamp night. Cleanse first, stamp, then moisturise.",when,d.interval||10,!!d.on,405);
+  }
 }
 function toggleGlow(id){
   if(!S.glowTaken)S.glowTaken={};
@@ -2253,19 +2286,25 @@ function glowRemConfig(){
   return GLOW_REMINDERS.map(x=>Object.assign({},x,saved[x.id]||{},{on:saved[x.id]?!!saved[x.id].on:true}));
 }
 function renderGlowReminders(){
-  const cfg=glowRemConfig();
+  const cfg=glowRemConfig(); const d=dermaCfg();
   $("glowRemList").innerHTML=cfg.map(x=>
     '<div style="display:flex;align-items:center;gap:11px;background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:7px 0">'
     +'<input type="checkbox" id="glowRemOn_'+x.id+'" '+(x.on?"checked":"")+' style="width:20px;height:20px">'
     +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b></span>'
     +'<input type="time" id="glowRemTime_'+x.id+'" value="'+x.time+'" style="width:118px;padding:9px"></div>'
-  ).join("");
+  ).join("")
+  +'<div style="display:flex;align-items:center;gap:11px;background:var(--surface2);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:7px 0">'
+  +'<input type="checkbox" id="dermaRemOn" '+(d.on?"checked":"")+' style="width:20px;height:20px">'
+  +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">🪡 Derma stamp (every '+(d.interval||10)+' days)</b><br><span style="font-size:12px;color:var(--muted)">Next: '+dermaNext()+'</span></span>'
+  +'<input type="time" id="dermaRemTime" value="'+(d.time||"00:20")+'" style="width:118px;padding:9px"></div>';
 }
 function saveGlowReminders(){
   S.glowReminders={};
   const cfg=glowRemConfig();
   cfg.forEach(x=>{ S.glowReminders[x.id]={on:$("glowRemOn_"+x.id).checked,time:$("glowRemTime_"+x.id).value||x.time}; });
-  save();
+  const d=dermaCfg();
+  d.on=$("dermaRemOn").checked; d.time=$("dermaRemTime").value||"00:20";
+  save(); scheduleDermaReminder();
   if(window.KatoriNative&&KatoriNative.setGlowReminder){
     glowRemConfig().forEach((x,i)=>KatoriNative.setGlowReminder(x.name,x.body,x.time,x.mask,x.on,401+i));
     toast("🔔 Glow reminders set with chime");
