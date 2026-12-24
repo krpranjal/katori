@@ -513,7 +513,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.4 · Health Connect Steps</p>
+      <p class="note">Katori v4.5 · Glow Day Rolls At 4 AM</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -2138,10 +2138,15 @@ const GLOW_DEFAULTS=[
  {id:"hair_serum",group:"💇 Hair (night)",name:"Hair serum at night",days:[1,3,5,0]},
  {id:"hair_oil",group:"💇 Hair",name:"Oil hair (Saturday)",days:[6]}
 ];
+function glowDate(){
+  const d=new Date(); if(d.getHours()<4) d.setDate(d.getDate()-1);
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
 function renderGlow(){
   if(!S.glowTaken)S.glowTaken={};
-  const taken=S.glowTaken[curDate]||{};
-  const dow=new Date(curDate+"T12:00:00").getDay();
+  const gd=glowDate();
+  const taken=S.glowTaken[gd]||{};
+  const dow=new Date(gd+"T12:00:00").getDay();
   const todays=GLOW_DEFAULTS.filter(x=>!x.days||x.days.includes(dow));
   const done=todays.filter(x=>taken[x.id]).length;
   $("glowLabel").textContent=done+"/"+todays.length+" done";
@@ -2154,12 +2159,12 @@ function renderGlow(){
       +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+x.name+'</b></span></button>';
   }).join("");
   const d=dermaCfg(), next=dermaNext();
-  const due=next<=curDate && d.lastDone!==curDate;
-  const daysLeft=Math.round((new Date(next+"T12:00:00")-new Date(curDate+"T12:00:00"))/86400000);
+  const due=next<=gd && d.lastDone!==gd;
+  const daysLeft=Math.round((new Date(next+"T12:00:00")-new Date(gd+"T12:00:00"))/86400000);
   $("glowList").innerHTML+='<p class="note" style="margin:11px 0 2px;font-weight:800;color:var(--ink)">🪡 Derma stamp (every '+(d.interval||10)+' days, night)</p>'
-    +'<button onclick="toggleDerma()" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(d.lastDone===curDate?"var(--green3)":due?"#fff3e8":"var(--surface2)")+';border:1.5px solid '+(due?"#c24e12":"var(--line)")+';border-radius:14px;padding:12px 14px;margin:6px 0;cursor:pointer;font-family:inherit;text-align:left">'
-    +'<span style="font-size:18px">'+(d.lastDone===curDate?"✅":due?"🔔":"⬜")+'</span>'
-    +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+(d.lastDone===curDate?"Done today — next "+next:due?"Due tonight — tap when done":"Next: "+next+" ("+daysLeft+" day"+(daysLeft===1?"":"s")+" left)")+'</b>'
+    +'<button onclick="toggleDerma()" style="display:flex;width:100%;align-items:center;gap:11px;background:'+(d.lastDone===gd?"var(--green3)":due?"#fff3e8":"var(--surface2)")+';border:1.5px solid '+(due?"#c24e12":"var(--line)")+';border-radius:14px;padding:12px 14px;margin:6px 0;cursor:pointer;font-family:inherit;text-align:left">'
+    +'<span style="font-size:18px">'+(d.lastDone===gd?"✅":due?"🔔":"⬜")+'</span>'
+    +'<span style="flex:1"><b style="font-size:14.5px;color:var(--ink)">'+(d.lastDone===gd?"Done today — next "+next:due?"Due tonight — tap when done":"Next: "+next+" ("+daysLeft+" day"+(daysLeft===1?"":"s")+" left)")+'</b>'
     +'<br><span style="font-size:12px;color:var(--muted)">Reminder '+(d.time||"00:20")+' · tap to mark done, cycle restarts from today</span></span></button>';
 }
 function dermaCfg(){
@@ -2175,7 +2180,7 @@ function dermaNext(){
 }
 function toggleDerma(){
   const d=dermaCfg();
-  if(d.lastDone===curDate){ d.lastDone=""; }
+  if(d.lastDone===gd){ d.lastDone=""; }
   else { d.lastDone=curDate; toast("🪡 Derma stamp done. Next in "+(d.interval||10)+" days."); }
   save(); renderGlow(); scheduleDermaReminder();
 }
@@ -2188,9 +2193,10 @@ function scheduleDermaReminder(){
   }
 }
 function toggleGlow(id){
+  const gd=glowDate();
   if(!S.glowTaken)S.glowTaken={};
-  if(!S.glowTaken[curDate])S.glowTaken[curDate]={};
-  S.glowTaken[curDate][id]=!S.glowTaken[curDate][id];
+  if(!S.glowTaken[gd])S.glowTaken[gd]={};
+  S.glowTaken[gd][id]=!S.glowTaken[gd][id];
   save(); renderGlow();
 }
 function uvAdvice(uv){
@@ -2884,6 +2890,14 @@ function clearData(){ if(confirm("Erase ALL Katori data on this phone?")){ local
   if(changed)save();
 })();
 delete S.nvidiaKey; delete S.openrouterKey; delete S.azureKey; delete S.azureResource; delete S.azureModel; delete S.bedrockKey; delete S.bedrockRegion; delete S.bedrockModel; applyPrefs(); coachVoiceLabel();
+function refreshDayRollover(){
+  const before=curDate; rollDateIfNewDay();
+  if(document.getElementById("view-glow").classList.contains("on")){ renderGlow(); renderGlowReminders(); }
+  else if(before!==curDate && document.getElementById("view-today").classList.contains("on")) renderToday();
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden) refreshDayRollover(); });
+window.addEventListener("focus",refreshDayRollover);
+setInterval(refreshDayRollover,60000);
 (function mealByTime(){ setMeal(autoMeal(),true); })();
 renderToday(); syncNative();
 async function forceUpdate(){
