@@ -538,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.6 · Workout Plan + 7 Jan Macros</p>
+      <p class="note">Katori v4.7 · Workout Weight Log</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -2171,6 +2171,22 @@ function glowDate(){
 }
 
 const WORKOUT_PLAN=[["Monday", "Day 1 · Push A", "Upper Chest & Side Delts", [["Incline Dumbbell Press", "3 × 8–10"], ["Flat Machine or DB Chest Press", "3 × 8–10"], ["Cable or DB Lateral Raises", "4 × 12–15"], ["Rope Tricep Pushdowns", "2 × 12–15"], ["Cable Rope Overhead Tricep Extension", "3 × 10–12"]]], ["Tuesday", "Day 2 · Pull A", "Lat Width & Posture", [["Wide-Grip Lat Pulldown (or Pull-ups)", "3 × 8–10"], ["Seated Chest-Supported Row (Horizontal Grip)", "3 × 8–10"], ["Straight-Arm Cable Pulldown", "3 × 12–15"], ["Rope Face Pulls", "3 × 15–20"], ["Incline Dumbbell Curls", "3 × 10–12"]]], ["Wednesday", "Day 3 · Legs A + Core", "", [["Barbell Squat or Hack Squat", "3 × 8–10"], ["45° Back Extensions (or Hip Thrusts / Cable Pull-Throughs)", "3 × 10–12"], ["Lying or Seated Leg Curl", "3 × 10–12"], ["Standing Calf Raises", "3 × 12–15"], ["Hanging Leg Raises", "3 × 12–15"]]], ["Thursday", "Day 4 · Push B", "Shoulders & Chest", [["Seated DB Overhead Press", "3 × 8–10"], ["Incline Machine or Smith Press", "3 × 10–12"], ["Pec Deck or Cable Flyes", "3 × 12–15"], ["Dumbbell Lateral Raises", "4 × 12–15"], ["Single-Arm Cross-Body Cable Tricep Extensions", "3 × 10–12"]]], ["Friday", "Day 5 · Pull B", "Upper Back & Arms", [["Neutral-Grip Lat Pulldown", "3 × 8–10"], ["Seated Cable Row (wide/mid grip)", "3 × 10–12"], ["Reverse Pec Deck (Rear Delts)", "3 × 15–20"], ["Hammer Curls", "3 × 10–12"], ["EZ-Bar Curls", "2 × 10–12"]]], ["Saturday", "Day 6 · Legs B + Core + Side Delts", "", [["Leg Press or Bulgarian Split Squats", "3 × 10–12"], ["Leg Extensions", "3 × 12–15"], ["Seated or Lying Leg Curl", "3 × 10–12"], ["Cable Lateral Raises", "3 × 15"], ["Cable Crunches", "3 × 12–15"]]], ["Sunday", "Day 7 · Rest", "Active Recovery", [["Light walking and stretching only", "—"], ["Focus on sleep and hydration", "—"]]]];
+function lastWorkoutWeight(key,beforeDate){
+  if(!S.workoutLog)return "";
+  const dates=Object.keys(S.workoutLog).filter(d=>d<beforeDate&&S.workoutLog[d][key]).sort();
+  return dates.length?S.workoutLog[dates[dates.length-1]][key]:"";
+}
+function saveWorkoutWeight(key,val){
+  if(!S.workoutLog)S.workoutLog={};
+  const td=todayStr(); if(!S.workoutLog[td])S.workoutLog[td]={};
+  if(val)S.workoutLog[td][key]=val; else delete S.workoutLog[td][key];
+  save(); toast("Weight logged ✓");
+}
+function toggleWorkoutDone(){
+  if(!S.workoutLog)S.workoutLog={};
+  const td=todayStr(); if(!S.workoutLog[td])S.workoutLog[td]={};
+  S.workoutLog[td].__done=!S.workoutLog[td].__done; save(); renderWorkout();
+}
 function renderWorkout(){
   const dow=new Date().getDay(); // 0 Sun
   const idx=(dow+6)%7; // Mon=0
@@ -2179,7 +2195,21 @@ function renderWorkout(){
     +d[3].map((e,i)=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);margin-top:7px"><span style="font-size:14px;color:var(--ink)">'+(i+1)+'. '+e[0]+'</span><b style="font-size:14px;white-space:nowrap;color:var(--ink)">'+e[1]+'</b></div>').join("")
     +'</div>';
   $("workoutTodayTitle").textContent="Today — "+WORKOUT_PLAN[idx][0];
-  $("workoutToday").innerHTML=dayHtml(WORKOUT_PLAN[idx],true);
+  if(!S.workoutLog)S.workoutLog={};
+  const td=todayStr(), log=S.workoutLog[td]||{};
+  const d=WORKOUT_PLAN[idx];
+  $("workoutToday").innerHTML='<div style="border:1.5px solid var(--green);background:var(--green3);border-radius:14px;padding:12px 14px;margin:8px 0">'
+    +'<b style="font-size:15px;color:var(--ink)">'+d[0]+' — '+d[1]+(d[2]?' · '+d[2]:'')+'</b>'
+    +d[3].map((e,i)=>{
+      const key=d[1]+"|"+e[0];
+      const last=lastWorkoutWeight(key,td);
+      return '<div style="padding:8px 0;border-top:1px solid var(--line);margin-top:8px">'
+      +'<div style="display:flex;justify-content:space-between;gap:10px"><span style="font-size:14px;color:var(--ink)">'+(i+1)+'. '+e[0]+'</span><b style="font-size:14px;white-space:nowrap;color:var(--ink)">'+e[1]+'</b></div>'
+      +'<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="number" inputmode="decimal" placeholder="kg used" value="'+(log[key]||"")+'" onchange="saveWorkoutWeight(\''+key.replace(/'/g,"")+'\',this.value)" style="width:110px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font-family:inherit">'
+      +(last?'<span class="note">last: '+last+' kg — top reps clean? +2.5 kg</span>':'<span class="note">log working weight</span>')
+      +'</div></div>';
+    }).join("")
+    +'<button class="btn" style="margin-top:12px" onclick="toggleWorkoutDone()">'+(log.__done?"✅ Workout done today":"Mark workout done")+'</button></div>';
   $("workoutWeek").innerHTML=WORKOUT_PLAN.map((d,i)=>dayHtml(d,i===idx)).join("");
 }
 
