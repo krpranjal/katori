@@ -538,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.9 · Voice Back To English, No AI</p>
+      <p class="note">Katori v4.9.1 · Voice AI Estimate Back</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1677,11 +1677,28 @@ async function _oldCallGeminiText(prompt){
     return JSON.parse(text.replace(/```json|```/g,"").trim());
   }finally{ clearTimeout(timer); }
 }
-function resolveVoice(items){
-  // Local only. No AI call: Flash quota is for photos, and AI estimates on a
-  // bad transcript invent absurd items. Unmatched items stay visible so the
-  // user can fix the text or add a custom food.
-  showVoicePreview(items.slice(0,10));
+async function resolveVoice(items){
+  items=items.slice(0,10);
+  const unknown=items.filter(i=>!i.food);
+  if(!unknown.length||(!S.apiKey && !S.cfToken)){ showVoicePreview(items); return; }
+  showVoicePreview(items);
+  $("voicePreview").insertAdjacentHTML("afterbegin",
+    '<p class="note">🤖 '+unknown.length+' item'+(unknown.length>1?'s':'')+' not in the list — asking AI to estimate…</p>');
+  try{
+    const list=unknown.map(i=>i.unmatched).join("; ");
+    const parsed=await callGeminiText(
+      "Estimate nutrition for these Indian food items exactly as described: "+list+
+      ". Reply ONLY JSON: {\"items\":[{\"name\":\"Besan Laddu\",\"portion\":\"1 piece\",\"kcal\":180,\"protein\":3,\"carbs\":22,\"fat\":9,\"fibre\":1,\"sugar\":2,\"sodium\":450}]}"+
+      " One entry per described item, totals for the quantity described, realistic home/mithai values.");
+    const aiItems=(parsed.items||[]).slice(0,unknown.length).map(i=>({
+      food:[i.name,i.portion||"1 serving",+i.kcal||0,+i.protein||0,+i.carbs||0,+i.fat||0,+i.fibre||0,+i.sugar||0,+i.sodium||0,+i.potassium||potassiumFor(i.name||"")],
+      fac:1,label:i.portion||"1 serving",ai:true}));
+    showVoicePreview([...items.filter(i=>i.food),...aiItems]);
+  }catch(e){
+    showVoicePreview(items);
+    $("voicePreview").insertAdjacentHTML("afterbegin",
+      '<p class="note">⚠️ AI estimate unavailable ('+esc(e.message)+') — add unmatched items as custom food.</p>');
+  }
 }
 function parseVoiceText(){
   const t=$("voiceText").value.trim();
