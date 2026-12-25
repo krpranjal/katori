@@ -1726,6 +1726,7 @@ window.onNativeVoiceResult=function(text,error){
 };
 function coachMic(){
   window._voiceTarget="coach";
+  if(S.cfToken&&S.cfAccount&&navigator.mediaDevices&&window.MediaRecorder){ whisperVoice(); return; }
   if(window.KatoriNative && window.KatoriNative.startVoice){
     toast("🎤 Listening… ask your coach anything");
     window.KatoriNative.startVoice();
