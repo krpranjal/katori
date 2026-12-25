@@ -538,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v5.1 · Native Voice Recording</p>
+      <p class="note">Katori v5.1.1 · Whisper Fix</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1751,8 +1751,8 @@ async function sendWhisper(b64){
   let data;
   if(window.KatoriNative&&KatoriNative.httpPost){
     const r=await nativeHttpPost(url,S.cfToken,body,60000);
-    if(r.status>=400) throw new Error("HTTP "+r.status+" "+String(r.body).slice(0,160));
-    data=JSON.parse(r.body);
+    if(r.status>=400) throw new Error("HTTP "+r.status+" "+JSON.stringify(r.data).slice(0,160));
+    data=r.data;
   }else{
     const res=await fetch(url,{method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.cfToken},
