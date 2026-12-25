@@ -263,11 +263,18 @@ body.dark .btn.ghost{background:transparent}
         <button onclick="startBarcode()"><span class="ai">📷</span><span class="al">Barcode</span></button>
         <button onclick="photoChoice('labelInput')"><span class="ai">🏷️</span><span class="al">Label</span></button>
         <button onclick="document.getElementById('customModal').classList.add('on')"><span class="ai">➕</span><span class="al">Custom</span></button>
+        <button onclick="togglePaste()"><span class="ai">📋</span><span class="al">Paste AI</span></button>
       </div>
       <input type="file" id="labelInput" accept="image/*" capture="environment" style="display:none" onchange="onLabelPhoto(event)">
       <div id="barcodePanel"></div>
       <div id="labelPanel"></div>
       <div id="voicePreview"></div>
+      <div id="pastePanel" style="display:none;margin-top:10px">
+        <p class="note">Gemini/ChatGPT ko photo bhej, neeche wala prompt use kar, phir uska jawab yahan paste kar — food khud log ho jayega.</p>
+        <button class="btn ghost" onclick="copyAiPrompt()">📄 Copy prompt for Gemini</button>
+        <textarea id="pasteText" rows="5" placeholder="AI ka jawab yahan paste kar…" style="margin-top:10px;width:100%"></textarea>
+        <button class="btn" onclick="parsePaste()">Parse &amp; preview</button>
+      </div>
       <details style="margin-top:10px">
         <summary style="font-weight:700;font-size:13.5px;color:var(--green2);cursor:pointer">⌨️ Type it instead — "2 roti, 1 katori dal"</summary>
         <input type="text" id="voiceText" placeholder="2 roti, 1 katori dal, 150 gram rice" style="margin-top:10px">
@@ -538,7 +545,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v5.2 · Recording Popup</p>
+      <p class="note">Katori v5.3 · Paste AI Reply</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1709,6 +1716,49 @@ async function resolveVoice(items){
     $("voicePreview").insertAdjacentHTML("afterbegin",
       '<p class="note">⚠️ AI estimate unavailable ('+esc(e.message)+') — add unmatched items as custom food.</p>');
   }
+}
+
+const AI_PROMPT='Estimate nutrition for every food item in this photo. Reply ONLY with JSON, no other text: {"items":[{"name":"Dal Tadka","portion":"1 katori (180g)","kcal":165,"protein":7,"carbs":20,"fat":6,"fibre":4,"sugar":2,"sodium":520,"potassium":600}]} One entry per item, totals for the portion visible, realistic Indian home/mess values including oil/ghee.';
+function togglePaste(){ const el=$("pastePanel"); el.style.display=el.style.display==="none"?"block":"none"; if(el.style.display==="block")$("pasteText").focus(); }
+function copyAiPrompt(){
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(AI_PROMPT).then(()=>toast("Prompt copy ho gaya — Gemini me photo ke saath paste kar"));
+  else toast(AI_PROMPT);
+}
+function parsePaste(){
+  const t=$("pasteText").value.trim();
+  if(!t) return toast("Pehle AI ka jawab paste kar");
+  let items=null;
+  try{ const parsed=extractJSON(t);
+    const arr=Array.isArray(parsed)?parsed:(parsed.items||parsed.foods||[]);
+    if(arr.length) items=arr.map(i=>({
+      food:[i.name||i.food||"Item",i.portion||i.quantity||"1 serving",+i.kcal||+i.calories||0,
+        +i.protein||0,+i.carbs||+i.carbohydrates||0,+i.fat||0,+i.fibre||+i.fiber||0,
+        +i.sugar||0,+i.sodium||0,+i.potassium||potassiumFor(i.name||"")],
+      fac:1,label:i.portion||i.quantity||"1 serving",ai:true}));
+  }catch(e){}
+  if(!items||!items.length){
+    // Plain text fallback: each line with a kcal number
+    items=[];
+    t.split(/\n/).forEach(line=>{
+      const km=line.match(/(\d+(?:\.\d+)?)\s*(?:kcal|calories|cal)\b/i);
+      if(!km) return;
+      const num=(re)=>{ const m=line.match(re); return m?+m[1]:0; };
+      const name=line.replace(/^[-*•\d.)\s]+/,"").split(/[:\-–—(]/)[0].trim()||"Item";
+      items.push({food:[name,"1 serving",+km[1],
+        num(/(\d+(?:\.\d+)?)\s*g?\s*protein/i),
+        num(/(\d+(?:\.\d+)?)\s*g?\s*carbs?/i),
+        num(/(\d+(?:\.\d+)?)\s*g?\s*fat/i),
+        num(/(\d+(?:\.\d+)?)\s*g?\s*(?:fibre|fiber)/i),
+        num(/(\d+(?:\.\d+)?)\s*g?\s*sugar/i),
+        num(/(\d+(?:\.\d+)?)\s*mg\s*sodium/i),
+        num(/(\d+(?:\.\d+)?)\s*mg\s*potassium/i)||potassiumFor(name)],
+        fac:1,label:"1 serving",ai:true});
+    });
+  }
+  if(!items.length) return toast("Samajh nahi aaya — prompt wala JSON format use kar");
+  showVoicePreview(items.slice(0,15));
+  toast(items.length+" item mile — preview dekh ke Add kar");
 }
 function parseVoiceText(){
   const t=$("voiceText").value.trim();
