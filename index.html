@@ -538,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v5.0 · Whisper Voice</p>
+      <p class="note">Katori v5.1 · Native Voice Recording</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -1742,7 +1742,40 @@ function coachMic(){
 }
 /* WHISPER VOICE: record -> Cloudflare Whisper (free neurons, no Flash quota) */
 let _rec=null,_recChunks=[];
+async function sendWhisper(b64){
+  toast("🎧 Transcribing with Whisper…");
+  const url="https://api.cloudflare.com/client/v4/accounts/"+S.cfAccount+
+    "/ai/run/@cf/openai/whisper-large-v3-turbo";
+  const body={audio:b64,task:"translate",
+    initial_prompt:"Indian food log: roti, dal, sabzi, paneer, chicken, rice, katori, plate, glass, chai, egg, whey protein, banana, maggi, paratha, curd, milk, oats, peanuts."};
+  let data;
+  if(window.KatoriNative&&KatoriNative.httpPost){
+    const r=await nativeHttpPost(url,S.cfToken,body,60000);
+    if(r.status>=400) throw new Error("HTTP "+r.status+" "+String(r.body).slice(0,160));
+    data=JSON.parse(r.body);
+  }else{
+    const res=await fetch(url,{method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.cfToken},
+      body:JSON.stringify(body)});
+    data=await res.json();
+    if(!res.ok) throw new Error("HTTP "+res.status+" "+JSON.stringify(data).slice(0,160));
+  }
+  const text=((data.result&&data.result.text)||"").trim();
+  if(!text){ toast("Whisper heard nothing — try again closer to the mic"); return; }
+  if(window._voiceTarget==="coach"){ window._voiceTarget=null; $("coachQ").value=text; coachAsk('custom'); }
+  else{ $("voiceText").value=text; resolveVoice(parseFoodSentence(text)); }
+}
+window.onNativeRecord=function(state,b64,err){
+  if(state==="started") toast("🎤 Recording… tap mic again to stop");
+  else if(state==="permission") toast("Mic permission maangi hai — Allow karke phir mic tap kar");
+  else if(state==="error") toast("Recording error: "+b64);
+  else if(state==="stopped"){
+    if(err||!b64){ toast("Recording too short — phir se bol"); return; }
+    sendWhisper(b64).catch(e=>toast("Whisper failed: "+e.message));
+  }
+};
 async function whisperVoice(){
+  if(window.KatoriNative&&KatoriNative.toggleRecording){ KatoriNative.toggleRecording(); return; }
   if(_rec){ _rec.stop(); return; }
   let stream;
   try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
@@ -1754,30 +1787,10 @@ async function whisperVoice(){
     stream.getTracks().forEach(t=>t.stop()); _rec=null;
     const blob=new Blob(_recChunks,{type:_recChunks[0]?_recChunks[0].type:"audio/webm"});
     if(blob.size<2000){ toast("Too short — tap mic and speak again"); return; }
-    toast("🎧 Transcribing with Whisper…");
     try{
       const b64=await new Promise((res,rej)=>{ const r=new FileReader();
         r.onload=()=>res(r.result.split(",")[1]); r.onerror=rej; r.readAsDataURL(blob); });
-      const url="https://api.cloudflare.com/client/v4/accounts/"+S.cfAccount+
-        "/ai/run/@cf/openai/whisper-large-v3-turbo";
-      const body={audio:b64,task:"translate",
-        initial_prompt:"Indian food log: roti, dal, sabzi, paneer, chicken, rice, katori, plate, glass, chai, egg, whey protein, banana, maggi, paratha, curd, milk, oats, peanuts."};
-      let data;
-      if(window.KatoriNative&&KatoriNative.httpPost){
-        const r=await nativeHttpPost(url,S.cfToken,body,60000);
-        if(r.status>=400) throw new Error("HTTP "+r.status+" "+String(r.body).slice(0,120));
-        data=JSON.parse(r.body);
-      }else{
-        const res=await fetch(url,{method:"POST",
-          headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.cfToken},
-          body:JSON.stringify(body)});
-        data=await res.json();
-        if(!res.ok) throw new Error("HTTP "+res.status);
-      }
-      const text=((data.result&&data.result.text)||"").trim();
-      if(!text){ toast("Whisper heard nothing — try again closer to the mic"); return; }
-      if(window._voiceTarget==="coach"){ window._voiceTarget=null; $("coachQ").value=text; coachAsk('custom'); }
-      else{ $("voiceText").value=text; resolveVoice(parseFoodSentence(text)); }
+      await sendWhisper(b64);
     }catch(e){ toast("Whisper failed: "+e.message+" — type it instead"); }
   };
   _rec.start();
