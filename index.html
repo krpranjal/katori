@@ -364,6 +364,31 @@ body.dark .btn.ghost{background:transparent}
     </div>
   </section>
 
+
+  <section id="view-workout" class="view">
+    <div class="card" style="background:linear-gradient(135deg,var(--green2),var(--green));color:#fff;border:none">
+      <h2 style="color:#fff;margin:0">🏋️ Workout</h2>
+      <p style="margin:6px 0 0;opacity:.92;font-size:13.5px">8-Week Width &amp; Posture Plan · 6-Day PPL · from 7 January · 50–60 min/session</p>
+    </div>
+    <div class="card">
+      <h2 id="workoutTodayTitle">Today</h2>
+      <div id="workoutToday"></div>
+      <p class="note" style="margin:9px 0 0">Rest 2 min on heavy compounds, 60–90s on isolation. Top of rep range on all sets with clean form → +2.5 kg next week. Upper-body days: 3–4 min warm-up (arm circles, shoulder dislocations, 2 light ramp-up sets).</p>
+    </div>
+    <div class="card">
+      <h2>Full week</h2>
+      <div id="workoutWeek"></div>
+    </div>
+    <div class="card">
+      <h2>🎯 Plan rules</h2>
+      <p class="note" style="line-height:1.65;margin:0">
+      <b>From 7 Jan:</b> 2,150 kcal/day (hard ceiling 2,200) · Protein 122g · Carbs 280g · Fat 60g. Maintenance ~2,560, deficit ~410 → ~0.35–0.4 kg/week.<br>
+      <b>Steps:</b> 10,000 daily. No exhausting HIIT.<br>
+      <b>Weigh-ins:</b> 3–4 mornings/week, track weekly average. Stall 10–14 days → trim 100 kcal or +1,500 steps. Keep fats untouched.<br>
+      <b>Badminton (Sat/Sun):</b> casual → stay at 2,150. Intense 1.5–2h and drained → +200–250 kcal clean carbs only + water + pinch of salt.</p>
+    </div>
+  </section>
+
   <section id="view-settings" class="view">
     <div class="card">
       <h2>Profile &amp; goal</h2>
@@ -513,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v4.5 · Glow Day Rolls At 4 AM</p>
+      <p class="note">Katori v4.6 · Workout Plan + 7 Jan Macros</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -589,6 +614,7 @@ body.dark .btn.ghost{background:transparent}
   <button data-view="search" onclick="show('search',this)"><span class="ic">🔍</span><span data-en="Search" data-hi="खोजें">Search</span></button>
   <button data-view="snap" class="snap" onclick="show('snap',this)"><span class="ic">📸</span><span data-en="Snap" data-hi="फोटो">Snap</span></button>
   <button data-view="history" onclick="show('history',this)"><span class="ic">📈</span><span data-en="History" data-hi="इतिहास">History</span></button>
+  <button data-view="workout" onclick="show('workout',this)"><span class="ic">🏋️</span><span data-en="Train" data-hi="ट्रेन">Train</span></button>
   <button data-view="glow" onclick="show('glow',this)"><span class="ic">✨</span><span data-en="Glow" data-hi="ग्लो">Glow</span></button>
   <button data-view="settings" onclick="show('settings',this)"><span class="ic">⚙️</span><span data-en="Settings" data-hi="सेटिंग्स">Settings</span></button>
 </nav>
@@ -716,6 +742,7 @@ function show(view,btn){
   if(view==="snap") refreshAutoMeal();
   if(view==="history") renderHistory();
   if(view==="settings") renderSettings();
+  if(view==="workout") renderWorkout();
   if(view==="glow"){ renderGlow(); renderGlowReminders(); _uvAutoDone=false; autoUV(); }
   window.scrollTo(0,0);
 }
@@ -2142,6 +2169,20 @@ function glowDate(){
   const d=new Date(); if(d.getHours()<4) d.setDate(d.getDate()-1);
   return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 }
+
+const WORKOUT_PLAN=[["Monday", "Day 1 · Push A", "Upper Chest & Side Delts", [["Incline Dumbbell Press", "3 × 8–10"], ["Flat Machine or DB Chest Press", "3 × 8–10"], ["Cable or DB Lateral Raises", "4 × 12–15"], ["Rope Tricep Pushdowns", "2 × 12–15"], ["Cable Rope Overhead Tricep Extension", "3 × 10–12"]]], ["Tuesday", "Day 2 · Pull A", "Lat Width & Posture", [["Wide-Grip Lat Pulldown (or Pull-ups)", "3 × 8–10"], ["Seated Chest-Supported Row (Horizontal Grip)", "3 × 8–10"], ["Straight-Arm Cable Pulldown", "3 × 12–15"], ["Rope Face Pulls", "3 × 15–20"], ["Incline Dumbbell Curls", "3 × 10–12"]]], ["Wednesday", "Day 3 · Legs A + Core", "", [["Barbell Squat or Hack Squat", "3 × 8–10"], ["45° Back Extensions (or Hip Thrusts / Cable Pull-Throughs)", "3 × 10–12"], ["Lying or Seated Leg Curl", "3 × 10–12"], ["Standing Calf Raises", "3 × 12–15"], ["Hanging Leg Raises", "3 × 12–15"]]], ["Thursday", "Day 4 · Push B", "Shoulders & Chest", [["Seated DB Overhead Press", "3 × 8–10"], ["Incline Machine or Smith Press", "3 × 10–12"], ["Pec Deck or Cable Flyes", "3 × 12–15"], ["Dumbbell Lateral Raises", "4 × 12–15"], ["Single-Arm Cross-Body Cable Tricep Extensions", "3 × 10–12"]]], ["Friday", "Day 5 · Pull B", "Upper Back & Arms", [["Neutral-Grip Lat Pulldown", "3 × 8–10"], ["Seated Cable Row (wide/mid grip)", "3 × 10–12"], ["Reverse Pec Deck (Rear Delts)", "3 × 15–20"], ["Hammer Curls", "3 × 10–12"], ["EZ-Bar Curls", "2 × 10–12"]]], ["Saturday", "Day 6 · Legs B + Core + Side Delts", "", [["Leg Press or Bulgarian Split Squats", "3 × 10–12"], ["Leg Extensions", "3 × 12–15"], ["Seated or Lying Leg Curl", "3 × 10–12"], ["Cable Lateral Raises", "3 × 15"], ["Cable Crunches", "3 × 12–15"]]], ["Sunday", "Day 7 · Rest", "Active Recovery", [["Light walking and stretching only", "—"], ["Focus on sleep and hydration", "—"]]]];
+function renderWorkout(){
+  const dow=new Date().getDay(); // 0 Sun
+  const idx=(dow+6)%7; // Mon=0
+  const dayHtml=(d,highlight)=>'<div style="border:1.5px solid '+(highlight?"var(--green)":"var(--line)")+';background:'+(highlight?"var(--green3)":"var(--surface2)")+';border-radius:14px;padding:12px 14px;margin:8px 0">'
+    +'<b style="font-size:15px;color:var(--ink)">'+d[0]+' — '+d[1]+(d[2]?' · '+d[2]:'')+(highlight?' · TODAY':'')+'</b>'
+    +d[3].map((e,i)=>'<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);margin-top:7px"><span style="font-size:14px;color:var(--ink)">'+(i+1)+'. '+e[0]+'</span><b style="font-size:14px;white-space:nowrap;color:var(--ink)">'+e[1]+'</b></div>').join("")
+    +'</div>';
+  $("workoutTodayTitle").textContent="Today — "+WORKOUT_PLAN[idx][0];
+  $("workoutToday").innerHTML=dayHtml(WORKOUT_PLAN[idx],true);
+  $("workoutWeek").innerHTML=WORKOUT_PLAN.map((d,i)=>dayHtml(d,i===idx)).join("");
+}
+
 function renderGlow(){
   if(!S.glowTaken)S.glowTaken={};
   const gd=glowDate();
@@ -2615,8 +2656,13 @@ function renderDriveSettings(){
 }
 
 /* INSIGHTS PACK */
+const SCHEDULED_TARGETS={from:"2027-01-07",kcal:2150,protein:122,carbs:280,fat:60};
 function effectiveTargets(dateStr){
   const tg={...S.targets};
+  if(dateStr>=SCHEDULED_TARGETS.from && !S.scheduledTargetsOff){
+    tg.kcal=SCHEDULED_TARGETS.kcal; tg.protein=SCHEDULED_TARGETS.protein;
+    tg.carbs=SCHEDULED_TARGETS.carbs; tg.fat=SCHEDULED_TARGETS.fat;
+  }
   const dow=new Date(dateStr+"T12:00:00").getDay();
   if(S.restDays && S.restDays.days.includes(dow) && S.restDays.kcal>0){
     tg.kcal=S.restDays.kcal;
@@ -2863,7 +2909,7 @@ function saveTargets(){
   S.targets={kcal:t.kcal,protein:t.protein,carbs:t.carbs,fat:t.fat,fibre:Math.max(0,t.fibre)};
   // Manual targets are the user's exact numbers: turn auto-update off so a
   // later weigh-in (saveStepsWeight) can never overwrite them.
-  S.autoTargets=false;
+  S.autoTargets=false; if(todayStr()>=SCHEDULED_TARGETS.from) S.scheduledTargetsOff=true;
   const pAuto=$("pAuto"); if(pAuto) pAuto.checked=false;
   save(); toast("Targets saved: "+t.kcal+" kcal · exactly 100% · auto-update off, weigh-ins won't change these ✓");
 }
