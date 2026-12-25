@@ -1,30 +1,37 @@
-# Katori — Indian Calorie Tracker (prototype v1.1)
+# Katori — Indian Food Calorie Tracker
 
-A MyFitnessPal alternative for Indian household food. Installable PWA: lives on the
-phone home screen, works offline for search/logging, uses Gemini vision for photo meals.
+A free, open-source MyFitnessPal alternative built for Indian household food —
+the food paid apps get wrong. Live app: https://krpranjal.github.io/katori/
 
-## Features in v1
-- Photo logging: snap a thali → items, portions (katori/roti units), kcal + protein/carbs/fat/fibre, editable quantities
-- Search: ~100 Indian household foods with home portions, quantity steppers
-- Custom foods (saved, searchable), meal grouping (Breakfast/Lunch/Dinner/Snacks)
-- Profile & goal in-app (sex/age/height/weight/activity/cut-maintain-bulk/pace/protein-per-kg) with Mifflin-St Jeor auto targets; editable anytime, auto-updates on weigh-in, manual override available
-- Daily targets (kcal/protein/carbs/fat/fibre), remaining calories, protein-to-go
-- Steps + weight manual entry, 14-day history, weight trend average
-- All data on-device (localStorage), JSON export backup, no account
+Installable PWA + Android APK shell. All data stays on-device; no account,
+no ads, no paywall.
 
-## Not yet (phase 2)
-- Auto steps sync: needs a native Android wrapper with Health Connect (PWA cannot read it)
-- Accounts/cloud sync, barcode scan, adaptive TDEE, recipe builder
+## Features
+- **Photo logging** — snap a thali, AI vision identifies items and portions
+  (katori/roti units) with kcal + protein/carbs/fat/fibre/sugar/sodium/potassium
+- **Voice logging** — speak in Hinglish ("do roti aur ek katori dal"),
+  transcribed by Whisper, parsed locally; unlisted foods estimated by AI
+- **Search** — 144 Indian/common foods with home portions, manual quantity
+  in g/oz/katori/plate/bowl/cup/tbsp and more
+- **Barcode scanning** — packaged-food lookup with a personal database that
+  compounds: scan once, recognised forever
+- **Exact macro targets** — typed numbers never auto-change; saving is blocked
+  until macros total exactly 100% of the calorie target
+- **Health Connect steps**, sleep log, supplement reminders, water tracker
+- **Glow tab** — skin/hair routine with live UV index and sunscreen guidance
+- **Train tab** — structured workout split with optional weight logging
+- Face-progress photos, sodium/potassium face-bloat guidance, weekly reports
+- Google Drive backup (API keys never leave the device or enter backups)
 
-## Run / deploy
-Any static HTTPS host works. Options:
-1. GitHub Pages: push this folder to a repo → Settings → Pages → deploy from branch.
-2. Existing hosting: upload to a subdomain folder (e.g. fit.<domain>) with AutoSSL.
+## Tech
+Single-file vanilla JS PWA (`index.html`), service worker for offline use,
+native Android WebView shell for camera/mic/notifications/Health Connect.
+AI providers are bring-your-own-key (Gemini Flash, Cloudflare Workers AI),
+entered in Settings and stored only on the phone.
 
-Install on phone: open the URL in Chrome (Android) → ⋮ → "Add to Home screen" / Install app.
-iPhone Safari: Share → "Add to Home Screen".
+## Run it
+Any static HTTPS host works — open `index.html` via a local server, or just
+use the live deployment above.
 
-## Photo AI key
-Free Gemini API key: https://aistudio.google.com/apikey → Create API key.
-Paste it in the app under Settings. Stored only on the device; sent only to Google.
-Default model: gemini-3.8-flash (editable in Settings).
+## License
+MIT — see [LICENSE](LICENSE).
