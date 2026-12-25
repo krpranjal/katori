@@ -538,7 +538,7 @@ body.dark .btn.ghost{background:transparent}
     </div>
     <div class="card">
       <h2>Your data</h2>
-      <p class="note">Katori v5.1.1 · Whisper Fix</p>
+      <p class="note">Katori v5.2 · Recording Popup</p>
       <button class="btn ghost" onclick="forceUpdate()">Check for app update</button>
       <div style="height:8px"></div>
       <p class="note">Everything lives on this phone (no account, no server). Export a backup now and then.</p>
@@ -619,6 +619,16 @@ body.dark .btn.ghost{background:transparent}
   <button data-view="settings" onclick="show('settings',this)"><span class="ic">⚙️</span><span data-en="Settings" data-hi="सेटिंग्स">Settings</span></button>
 </nav>
 <div class="toast" id="toast"></div>
+<div id="recOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999;align-items:center;justify-content:center">
+  <div style="background:var(--card,#fff);border-radius:24px;padding:28px 36px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35)">
+    <div id="recMic" style="width:84px;height:84px;margin:0 auto;border-radius:50%;background:#e53935;color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;animation:recPulse 1.2s infinite">🎤</div>
+    <div style="margin-top:14px;font-weight:700;font-size:17px">Recording… <span id="recTimer">0:00</span></div>
+    <div style="opacity:.65;font-size:13px;margin-top:4px">Bol jo khaya — Hinglish chalega</div>
+    <button onclick="stopRecordingUI()" style="margin-top:18px;background:#e53935;color:#fff;border:0;border-radius:999px;padding:12px 34px;font-size:16px;font-weight:700">⏹ Stop</button>
+  </div>
+</div>
+<style>@keyframes recPulse{0%{box-shadow:0 0 0 0 rgba(229,57,53,.5)}70%{box-shadow:0 0 0 22px rgba(229,57,53,0)}100%{box-shadow:0 0 0 0 rgba(229,57,53,0)}}</style>
+
 
 <script>
 /* Indian household food database: [name, portion, kcal, protein, carbs, fat, fibre]
@@ -1765,11 +1775,21 @@ async function sendWhisper(b64){
   if(window._voiceTarget==="coach"){ window._voiceTarget=null; $("coachQ").value=text; coachAsk('custom'); }
   else{ $("voiceText").value=text; resolveVoice(parseFoodSentence(text)); }
 }
+
+let _recStart=0,_recTick=null;
+function showRecOverlay(){
+  $("recOverlay").style.display="flex"; _recStart=Date.now();
+  const upd=()=>{ const sec=Math.floor((Date.now()-_recStart)/1000);
+    $("recTimer").textContent=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0"); };
+  upd(); clearInterval(_recTick); _recTick=setInterval(upd,500);
+}
+function hideRecOverlay(){ $("recOverlay").style.display="none"; clearInterval(_recTick); }
+function stopRecordingUI(){ hideRecOverlay(); whisperVoice(); }
 window.onNativeRecord=function(state,b64,err){
-  if(state==="started") toast("🎤 Recording… tap mic again to stop");
+  if(state==="started") showRecOverlay();
   else if(state==="permission") toast("Mic permission maangi hai — Allow karke phir mic tap kar");
-  else if(state==="error") toast("Recording error: "+b64);
-  else if(state==="stopped"){
+  else if(state==="error"){ hideRecOverlay(); toast("Recording error: "+b64); }
+  else if(state==="stopped"){ hideRecOverlay();
     if(err||!b64){ toast("Recording too short — phir se bol"); return; }
     sendWhisper(b64).catch(e=>toast("Whisper failed: "+e.message));
   }
@@ -1783,7 +1803,7 @@ async function whisperVoice(){
   _recChunks=[];
   _rec=new MediaRecorder(stream);
   _rec.ondataavailable=e=>{ if(e.data.size)_recChunks.push(e.data); };
-  _rec.onstop=async()=>{
+  _rec.onstop=async()=>{ hideRecOverlay();
     stream.getTracks().forEach(t=>t.stop()); _rec=null;
     const blob=new Blob(_recChunks,{type:_recChunks[0]?_recChunks[0].type:"audio/webm"});
     if(blob.size<2000){ toast("Too short — tap mic and speak again"); return; }
@@ -1794,7 +1814,7 @@ async function whisperVoice(){
     }catch(e){ toast("Whisper failed: "+e.message+" — type it instead"); }
   };
   _rec.start();
-  toast("🎤 Recording… tap mic again to stop");
+  showRecOverlay();
   setTimeout(()=>{ if(_rec)_rec.stop(); },30000);
 }
 function voiceAdd(){
